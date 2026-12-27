@@ -39,6 +39,20 @@ const mk=async(w,h,opt={})=>{const ctx=await b.newContext({viewport:{width:w,hei
  if(opt.stubShare)await ctx.addInitScript(()=>{window.__shareCalls=[];window.__clipWrites=[];navigator.share=async d=>{window.__shareCalls.push({text:d.text||'',title:d.title||'',files:d.files?d.files.length:0})};navigator.canShare=()=>true;if(!navigator.clipboard)navigator.clipboard={};navigator.clipboard.write=async items=>{const types=[];for(const it of items||[]){if(it&&it.types)types.push(...[...it.types]);else if(it&&it.type)types.push(it.type)}window.__clipWrites.push(types);return}});
  if(opt.noShare)await ctx.addInitScript(()=>{try{delete Navigator.prototype.share;delete Navigator.prototype.canShare}catch(e){}navigator.share=undefined;navigator.canShare=undefined;window.__noNav=1});
  const p=await ctx.newPage();p.on('pageerror',e=>results.push('FAIL pageerror '+e.message));p.on('dialog',d=>d.accept());return {ctx,p}};
+
+// Flip-card layout: Theme / Help / Listen Live / Skip to Finale / Take Over live on the back face.
+// Tapping them first flips the card over via the front "Info" button (no-op if already flipped).
+const BACK_IDS=['btnMenu','btnHelp','btnBoard','btnListen','btnFinale','btnTakeOver'];
+async function ensureBack(p,sel){
+  if(!BACK_IDS.some(id=>new RegExp('#'+id+'\\b').test(String(sel))))return;
+  const front=await p.evaluate(()=>{const c=document.querySelector('#card');return !!c&&!c.classList.contains('hidden')&&!window.__bingo.isCardFlipped()&&!!document.querySelector('#btnInfo')}).catch(()=>false);
+  if(front){await p.locator('#btnInfo').tap();await p.waitForTimeout(850)}
+}
+async function ensureFront(p){
+  const back=await p.evaluate(()=>window.__bingo.isCardFlipped&&window.__bingo.isCardFlipped()).catch(()=>false);
+  if(back){await p.locator('#btnBackToCard').tap();await p.waitForTimeout(850)}
+}
+
 const dismissHelp=async p=>{
   const okb=p.locator('.modal [data-act=ok]');
   try{await okb.waitFor({state:'visible',timeout:1500});await okb.tap({force:true});await p.waitForTimeout(200)}catch(e){}
@@ -230,7 +244,7 @@ ok('status line is gone',await p.locator('#cStatus').count()===0&&!(await p.loca
 ok('team name is the topmost text above the card',await p.evaluate(()=>{const ids=[...document.querySelector('.hdr').children].map(e=>e.id);return ids[0]==='cTeam'&&ids[1]==='cGoal'&&!document.getElementById('cEv')}));
 ok('pine-tree banner sits on the card above BINGO',await p.evaluate(()=>{const b=document.getElementById('cBanner'),letters=document.querySelector('#board .letters');if(!b||!letters)return false;const br=b.getBoundingClientRect(),lr=letters.getBoundingClientRect();return /🎄/.test(b.textContent)&&/2026 Penoyer Family Christmas Lights/.test(b.textContent)&&br.bottom<=lr.top+1}));
 
-await p.locator('#btnMenu').tap();ok('F1 unlocked card: normal Reset available',await p.locator('.modal [data-act=reset]').count()===1);await p.locator('.modal [data-act=close]').tap();
+await (async()=>{await ensureBack(p,'#btnMenu');await p.locator('#btnMenu').tap();ok('F1 unlocked card: normal Reset available',await p.locator('.modal [data-act=reset]').count()===1);await p.locator('.modal [data-act=close]').tap();await ensureFront(p)})();
 for(const i of [0,2,4]){await p.waitForTimeout(500);await cell(i).tap()}
 await p.waitForTimeout(400);ok('no lock prompt after 1 line (goal=2 lines)',await p.locator('.modal').count()===0);
 for(const i of [10,11,13]){await p.waitForTimeout(500);await cell(i).tap()}
@@ -271,7 +285,7 @@ ok('F2 short time is 24-hour HH:MM:SS with no AM/PM',/^\d{2}:\d{2}:\d{2}$/.test(
 ok('F2 send-to-group share attaches the certificate image',npFiles===1,'files '+npFiles);
 await p.locator('.modal [data-act=close]').tap();
 await p.waitForTimeout(500);await cell(20).tap();ok('locked card ignores taps',!(await marked(20)));
-await p.locator('#btnMenu').tap();await p.waitForTimeout(200);
+await (async()=>{await ensureBack(p,'#btnMenu');await p.locator('#btnMenu').tap();await p.waitForTimeout(200)})();
 ok('F1 locked card: plain Reset is gone',await p.locator('.modal [data-act=reset]').count()===0);
 ok('F1 locked card with organizer code: Organizer reset offered',await p.locator('.modal [data-act=orgreset]').count()===1);
 await p.screenshot({path:SS+'18-locked-menu-organizer-reset.png'});
@@ -296,7 +310,7 @@ const pngB64=await p.evaluate(()=>window.__bingo.certCanvas().toDataURL('image/p
 require('fs').writeFileSync(SS+'08-certificate-image.png',Buffer.from(pngB64,'base64'));ok('certificate PNG can be produced',require('fs').statSync(SS+'08-certificate-image.png').size>1000);
 await p.locator('.modal [data-act=close]').tap();
 // F1 organizer reset with correct code
-await p.locator('#btnMenu').tap();await p.locator('.modal [data-act=orgreset]').tap();await p.fill('#orgCode','Rudolph42');await p.locator('.modal [data-act=go]').tap();await p.waitForTimeout(300);
+await (async()=>{await ensureBack(p,'#btnMenu');await p.locator('#btnMenu').tap();await p.locator('.modal [data-act=orgreset]').tap();await p.fill('#orgCode','Rudolph42');await p.locator('.modal [data-act=go]').tap();await p.waitForTimeout(300)})();
 ok('F1 correct organizer code (case-insensitive) resets locked card',!(await p.evaluate(()=>window.__bingo.state.locked))&&(await p.evaluate(()=>window.__bingo.state.marks.filter(Boolean).length))===1);
 await ctx.close();
 // F1 locked card WITHOUT organizer code: no reset at all
@@ -305,7 +319,7 @@ const noCode=await (async()=>{await p.goto(BASE);return qt(BASE+'#'+await p.eval
 await p.goto(noCode);await p.waitForTimeout(500);await dismissHelp(p);
 await completeCorners(p);
 await confirmLock(p);await answerQ(p,'correct');await p.waitForTimeout(1400);await p.locator('.modal [data-act=close]').tap();
-await p.locator('#btnMenu').tap();await p.waitForTimeout(200);
+await (async()=>{await ensureBack(p,'#btnMenu');await p.locator('#btnMenu').tap();await p.waitForTimeout(200)})();
 ok('F1 locked card without organizer code: no reset option at all',await p.locator('.modal [data-act=reset], .modal [data-act=orgreset]').count()===0);
 await p.evaluate(()=>document.querySelectorAll('.modal').forEach(m=>m.remove()));
 await ctx.close();
@@ -479,9 +493,9 @@ await ctx.close();
 // ================= theme screenshots =================
 for(const [th,f] of [['vacation','10-card-midgame-griswold-vacation.png'],['rudolph','11-card-midgame-rudolph.png'],['wonderland','12-card-midgame-winter-wonderland.png'],['candy','13-card-midgame-candy-cane.png'],['meanone','34-card-midgame-mean-one.png']]){
  ({ctx,p}=await mk(390,844));await p.goto(links[1]);await p.waitForTimeout(500);await dismissHelp(p);
- await p.locator('#btnMenu').tap();
+ await (async()=>{await ensureBack(p,'#btnMenu');await p.locator('#btnMenu').tap()})();
  ok('theme picker on the card includes '+th,await p.locator(`[data-act="th:${th}"]`).count()===1);
- await p.locator(`[data-act="th:${th}"]`).tap();await p.locator('.modal [data-act=close]').tap();
+ await p.locator(`[data-act="th:${th}"]`).tap();await p.locator('.modal [data-act=close]').tap();await ensureFront(p);
  for(const i of [0,6,8,13,17,21,24]){await p.locator(`#grid .cell[data-i="${i}"]`).tap();await p.waitForTimeout(480)}
  await p.waitForTimeout(400);await p.screenshot({path:SS+f});
  await p.reload();await p.waitForTimeout(500);ok(`theme ${th} persists after reload`,await p.evaluate(()=>document.body.dataset.theme)===th);
@@ -500,7 +514,7 @@ for(const [th,f] of [['sweater','30-theme-ugly-sweater-portrait.png'],['meanone'
  await p.screenshot({path:SS+f});
  await ctx.close();}
 ({ctx,p}=await mk(740,300));await p.goto(links[2]);await p.waitForTimeout(500);await dismissHelp(p);for(const i of [1,5,9,12,16]){await p.locator(`#grid .cell[data-i="${i}"]`).tap();await p.waitForTimeout(480)}
-await p.waitForTimeout(2000);await p.screenshot({path:SS+'14-card-android-landscape-740x300.png'});await p.locator('#btnMenu').tap();await p.waitForTimeout(200);await p.screenshot({path:SS+'15-theme-picker.png'});await ctx.close();
+await p.waitForTimeout(2000);await p.screenshot({path:SS+'14-card-android-landscape-740x300.png'});await (async()=>{await ensureBack(p,'#btnMenu');await p.locator('#btnMenu').tap();await p.waitForTimeout(200);await p.screenshot({path:SS+'15-theme-picker.png'});await ctx.close()})();
 ({ctx,p}=await mk(390,844));await p.goto(links[3]);await p.waitForTimeout(900);await dismissHelp(p);for(const i of [2,6,11,18,22]){await p.locator(`#grid .cell[data-i="${i}"]`).tap();await p.waitForTimeout(480)}
 await p.waitForTimeout(1500);await p.screenshot({path:SS+'22-card-new-list.png'});
 ok('new default list has 68 items (Smores removed)',await p.evaluate(()=>window.__bingo.DEFAULT_ITEMS.length)===68);await ctx.close();
@@ -605,7 +619,11 @@ ok('generator leaderboard URL is scoped to the event and is not a test board',/l
 
 await p.goto(qt(links[0]));await p.waitForTimeout(600);await dismissHelp(p);
 const footer=await p.evaluate(()=>[...document.querySelectorAll('#cFooter .btn')].filter(b=>!b.classList.contains('hidden')).map(b=>b.id+' '+(b.textContent||'').replace(/\s+/g,' ').trim()));
-ok('card footer order is Leaderboard, Theme, Help',footer.length>=3&&footer[0].startsWith('btnBoard')&&/Leaderboard/.test(footer[0])&&footer[1].startsWith('btnMenu')&&footer[2].startsWith('btnHelp'),JSON.stringify(footer));
+ok('flip card: front footer holds only Lock In / Certificate (no Leaderboard, Theme, Help buttons)',footer.every(f=>/^(btnLock|btnCert)/.test(f))&&await p.locator('#btnInfo').isVisible(),JSON.stringify(footer));
+await ensureBack(p,'#btnMenu');
+const backActs=await p.evaluate(()=>['#btnListen','#btnMenu','#btnHelp','#btnBoard'].map(s=>{const e=document.querySelector(s);return s+' '+(e&&e.offsetParent?'vis':'hid')}));
+ok('flip card: back face has Listen Live, Theme, Help / Rules and Full leaderboard',backActs.every(x=>x.endsWith('vis')),JSON.stringify(backActs));
+await ensureFront(p);
 await p.screenshot({path:SS+'43-card-leaderboard-link.png'});
 
 // offline queue: a closed mock URL must not block marking
@@ -866,9 +884,9 @@ for(const [n,w,h] of headerVps){
   await waitQuiz(devA.p);
   await devA.p.waitForTimeout(300);
 
-  await devB.p.locator('#btnTakeOver').tap();
+  await (async()=>{await ensureBack(devB.p,'#btnTakeOver');await devB.p.locator('#btnTakeOver').tap()})();
   await devB.p.locator('#btnTakeOverConfirm').waitFor({state:'visible',timeout:3000});
-  await devB.p.locator('#btnTakeOverConfirm').tap();
+  await (async()=>{await ensureBack(devB.p,'#btnTakeOverConfirm');await devB.p.locator('#btnTakeOverConfirm').tap()})();
   await devB.p.waitForTimeout(400);
   const bBlocked=await devB.p.evaluate(()=>({isPrimary:window.__bingo.isPrimaryDevice(),toast:(document.querySelector('#toast')||{}).textContent||''}));
   ok('SYNC: handover is blocked (409) while primary Device A has active 15s trivia',!bBlocked.isPrimary&&/trivia/i.test(bBlocked.toast),JSON.stringify(bBlocked));
@@ -894,9 +912,9 @@ for(const [n,w,h] of headerVps){
   await dev2A.p.locator('#grid .cell[data-i="4"]').tap();
   await dev2A.p.waitForTimeout(300);
 
-  await dev2B.p.locator('#btnTakeOver').tap();
+  await (async()=>{await ensureBack(dev2B.p,'#btnTakeOver');await dev2B.p.locator('#btnTakeOver').tap()})();
   await dev2B.p.locator('#btnTakeOverConfirm').waitFor({state:'visible',timeout:3000});
-  await dev2B.p.locator('#btnTakeOverConfirm').tap();
+  await (async()=>{await ensureBack(dev2B.p,'#btnTakeOverConfirm');await dev2B.p.locator('#btnTakeOverConfirm').tap()})();
   await dev2B.p.waitForTimeout(400);
   await dev2A.p.evaluate(()=>window.__bingo.refreshCardState());
   await dev2A.p.waitForTimeout(250);
@@ -1056,20 +1074,20 @@ for(const [n,w,h] of headerVps){
   ok('M3 admin: admin card test link shows Skip to Finale button',!adm.hidden&&/Skip to Finale/.test(adm.text)&&/^[0-9a-f]{32}$/.test(adm.at),JSON.stringify(adm));
   await p.screenshot({path:SS+'m3-admin-card.png'});
   // cancel at step 1
-  await p.tap('#btnFinale');await p.waitForTimeout(200);
+  await (async()=>{await ensureBack(p,'#btnFinale');await p.tap('#btnFinale');await p.waitForTimeout(200)})();
   const step1=await p.evaluate(()=>{const m=document.querySelector('.modal');return m?m.textContent:''});
   ok('M3 admin: first confirmation explains the finale is cued immediately',/Skip to Finale/.test(step1)&&/immediately|right away/.test(step1),step1.slice(0,160));
   await p.locator('.modal [data-act=no]').tap();await p.waitForTimeout(200);
   ok('M3 admin: cancelling step 1 does not trigger',/Skip to Finale/.test(await p.locator('#btnFinale').textContent()));
-  await p.tap('#btnFinale');await p.waitForTimeout(200);
-  await p.locator('#btnFinaleNext').tap();await p.waitForTimeout(200);
+  await (async()=>{await ensureBack(p,'#btnFinale');await p.tap('#btnFinale');await p.waitForTimeout(200)})();
+  await (async()=>{await ensureBack(p,'#btnFinaleNext');await p.locator('#btnFinaleNext').tap();await p.waitForTimeout(200)})();
   const step2=await p.evaluate(()=>{const m=document.querySelector('.modal');return m?m.textContent:''});
   ok('M3 admin: second confirmation step is required',/Are you sure/.test(step2),step2.slice(0,160));
   await p.locator('.modal [data-act=no]').tap();await p.waitForTimeout(200);
   ok('M3 admin: cancelling step 2 does not trigger',/Skip to Finale/.test(await p.locator('#btnFinale').textContent()));
-  await p.tap('#btnFinale');await p.waitForTimeout(200);
-  await p.locator('#btnFinaleNext').tap();await p.waitForTimeout(200);
-  await p.locator('#btnFinaleConfirm').tap();await p.waitForTimeout(500);
+  await (async()=>{await ensureBack(p,'#btnFinale');await p.tap('#btnFinale');await p.waitForTimeout(200)})();
+  await (async()=>{await ensureBack(p,'#btnFinaleNext');await p.locator('#btnFinaleNext').tap();await p.waitForTimeout(200)})();
+  await (async()=>{await ensureBack(p,'#btnFinaleConfirm');await p.locator('#btnFinaleConfirm').tap();await p.waitForTimeout(500)})();
   const done=await p.evaluate(()=>({text:document.querySelector('#btnFinale').textContent,disabled:document.querySelector('#btnFinale').disabled}));
   ok('M3 admin: confirming both steps triggers the finale and shows Finale Triggered',/Finale Triggered/.test(done.text)&&done.disabled,JSON.stringify(done));
   await p.screenshot({path:SS+'m3-finale-triggered.png'});
@@ -1125,6 +1143,266 @@ for(const [n,w,h] of headerVps){
 
   ok('M3 radio: leaderboard header has Listen Live link to radio.html in a new tab',!!lb&&lb.href==='radio.html'&&lb.target==='_blank'&&/noopener/.test(lb.rel)&&lb.visible,JSON.stringify(lb));
   await ctx.close();
+}
+
+
+// ===================== Flip-card layout (Info back face) =====================
+{
+  const flipState=p=>p.evaluate(()=>{
+    const f=document.querySelector('#cardFront'),bk=document.querySelector('#cardBack');
+    const cs=e=>getComputedStyle(e);
+    return {flipped:window.__bingo.isCardFlipped(),sceneFlipped:document.querySelector('#flipScene').classList.contains('flipped'),
+      frontAria:f.getAttribute('aria-hidden'),backAria:bk.getAttribute('aria-hidden'),frontInert:f.hasAttribute('inert'),backInert:bk.hasAttribute('inert'),
+      frontVis:cs(f).visibility,backVis:cs(bk).visibility,frontPE:cs(f).pointerEvents,backPE:cs(bk).pointerEvents,
+      frontBackface:cs(f).backfaceVisibility||cs(f).webkitBackfaceVisibility,backBackface:cs(bk).backfaceVisibility||cs(bk).webkitBackfaceVisibility,
+      preserve:cs(document.querySelector('#flipper')).transformStyle||cs(document.querySelector('#flipper')).webkitTransformStyle,
+      transform:cs(document.querySelector('#flipper')).transform};
+  });
+  const overlapCheck=(p,face)=>p.evaluate(face=>{
+    const R=e=>{const r=e.getBoundingClientRect();return {l:r.left,t:r.top,r:r.right,b:r.bottom,w:r.width,h:r.height}};
+    const inter=(a,b)=>!(a.r<=b.l+0.5||b.r<=a.l+0.5||a.b<=b.t+0.5||b.b<=a.t+0.5);
+    const vis=e=>{const r=e.getBoundingClientRect();return r.width>0&&r.height>0&&getComputedStyle(e).visibility!=='hidden'};
+    const problems=[];const boxes={};
+    let sels,others=[];
+    if(face==='front'){
+      sels=['#cTeam','#syncHealth','#btnInfo','#btnLock','#btnCert','#lockBanner'];
+      others=['#grid'];
+    }else{
+      sels=['#btnBackToCard','#backSyncHealth','#btnListen','#btnMenu','#btnHelp','#btnBoard','#btnFinale','#btnTakeOver'];
+    }
+    const els=sels.map(s=>[s,document.querySelector(s)]).filter(([s,e])=>e&&vis(e));
+    for(const [s,e] of els){
+      const r=R(e);boxes[s]=[r.l,r.t,r.r,r.b].map(Math.round);
+      // controls must be fully inside the viewport
+      if(s.startsWith('#btn')&&(r.t<0||r.l<0||r.b>innerHeight+0.5||r.r>innerWidth+0.5))problems.push(s+' offscreen');
+      const cx=r.l+r.w/2,cy=r.t+r.h/2;
+      if(cy>=0&&cy<=innerHeight){
+        const hit=document.elementFromPoint(cx,cy);
+        if(!(hit&&(hit===e||e.contains(hit))))problems.push(s+' covered by '+(hit?(hit.id||hit.className||hit.tagName):'nothing'));
+      }
+      for(const o of others){const oe=document.querySelector(o);if(oe&&inter(r,R(oe)))problems.push(s+' overlaps '+o)}
+      // the board's 8px shadow frame must not reach the control
+      if(face==='front'&&s!=='#cTeam'){const bd=R(document.querySelector('#board'));const grown={l:bd.l-8,t:bd.t-8,r:bd.r+8,b:bd.b+8};if(inter(r,grown))problems.push(s+' overlaps board frame')}
+    }
+    for(let i=0;i<els.length;i++)for(let j=i+1;j<els.length;j++){if(inter(R(els[i][1]),R(els[j][1])))problems.push(els[i][0]+' overlaps '+els[j][0])}
+    if(face==='front'){
+      // every grid cell is reachable at its centre
+      [...document.querySelectorAll('#grid .cell')].forEach(c=>{const r=R(c);const hit=document.elementFromPoint(r.l+r.w/2,r.t+r.h/2);if(!(hit&&(hit===c||c.contains(hit))))problems.push('cell '+c.dataset.i+' covered by '+(hit?(hit.id||hit.className):'nothing'));if(r.b>innerHeight+0.5||r.r>innerWidth+0.5||r.t<0)problems.push('cell '+c.dataset.i+' offscreen')});
+      // no back-face control is visible on the front
+      ['#btnListen','#btnMenu','#btnHelp','#btnFinale','#btnBackToCard'].forEach(s=>{const e=document.querySelector(s);if(e&&vis(e))problems.push(s+' visible on front')});
+    }
+    return {problems,boxes};
+  },face);
+
+  // generate + register cards with an admin designation in a dedicated demo context
+  let ctx,p;
+  ({ctx,p}=await mk(390,844));
+  await p.goto(BASE);await p.waitForTimeout(400);
+  await p.evaluate(()=>{const g=document.querySelector('#gEvent');if(g){g.value='Flip Card Test Event';g.dispatchEvent(new Event('input'))}});
+  await p.fill('#gTeams','Flip Alpha\nFlip Bravo\nFlip Charlie');
+  const admSel=await p.locator('#gAdmin').count();
+  if(admSel)await p.selectOption('#gAdmin',{index:2}).catch(()=>{});
+  await p.tap('#gGen');await p.waitForTimeout(1200);
+  const gen=await p.evaluate(()=>(JSON.parse(localStorage.getItem('xlb:gen')||'{}').cards||[]));
+  const adminIdx=Math.max(0,gen.findIndex(c=>c.at));
+  const flipFrags=await p.evaluate(()=>{const g=(JSON.parse(localStorage.getItem('xlb:gen')||'{}').cards||[]);return g.map(c=>({team:c.team,id:c.id,play:location.origin+location.pathname+'#'+window.__bingo.cardFrag(c,c.wt)+(c.at?'&at='+c.at:''),test:location.origin+location.pathname+'#'+window.__bingo.cardFrag(c,c.wtTest)+'&qtest=1'+(c.atTest?'&at='+c.atTest:'')}))});
+  ok('FLIP setup: generated 3 cards with one admin card',gen.length===3&&adminIdx>=0&&!!gen[adminIdx].at,JSON.stringify(flipFrags.map(f=>f.team))+' adminIdx='+adminIdx);
+  const stored=await p.evaluate(()=>localStorage.getItem('xlb:board:demo')||localStorage.getItem('xlb:demo')||'');
+  await ctx.close();
+  const nonAdminIdx=adminIdx===0?1:0;
+
+  const openCard=async(url,w=390,h=844,opt={})=>{
+    const m=await mk(w,h,opt);
+    // carry the generator's demo registrations into this context
+    await m.p.goto(BASE);await m.p.waitForTimeout(300);
+    await m.p.evaluate(async(cards)=>{await window.BingoBoard.postRegister({event:cards[0].event,adminCardId:cards.find(c=>c.at).id,adminToken:cards.find(c=>c.at).at,adminTokenTest:cards.find(c=>c.at).atTest,cards:cards.map(c=>({id:c.id,team:c.team,goal:c.goal,theme:c.theme,needed:c.needed,marked:c.marked,free:!!c.free,items:c.items,wt:c.wt,wtTest:c.wtTest}))},'demo')},gen);
+    await m.p.goto(url);await m.p.waitForTimeout(900);await dismissHelp(m.p);
+    return m;
+  };
+
+  // ---- admin card, 390x844 portrait ----
+  ({ctx,p}=await openCard(flipFrags[adminIdx].test));
+  let st=await flipState(p);
+  ok('FLIP front: card starts on the front face (aria-hidden back, inert back)',!st.flipped&&st.frontAria==='false'&&st.backAria==='true'&&st.backInert&&!st.frontInert,JSON.stringify(st));
+  ok('FLIP css: faces use backface-visibility hidden and the flipper preserves 3D',/hidden/.test(st.frontBackface)&&/hidden/.test(st.backBackface)&&st.preserve==='preserve-3d',JSON.stringify(st));
+  const frontCtl=await p.evaluate(()=>({info:document.querySelector('#btnInfo').textContent.trim(),health:document.querySelector('#syncHealth').textContent.trim(),team:document.querySelector('#cTeam').textContent.trim(),frontButtons:[...document.querySelectorAll('#cardFront button, #cardFront a')].filter(b=>b.offsetParent&&!b.classList.contains('cell')).map(b=>b.id)}));
+  ok('FLIP front: header shows team, compact sync pill and a single Info button',/Info/.test(frontCtl.info)&&/Live/.test(frontCtl.health)&&frontCtl.team.length>0&&frontCtl.frontButtons.every(id=>['btnInfo','btnLock','btnCert'].includes(id)),JSON.stringify(frontCtl));
+  let oc=await overlapCheck(p,'front');
+  ok('FLIP front 390x844: no overlaps, all 25 cells reachable, no buried controls',oc.problems.length===0,JSON.stringify(oc));
+  await p.screenshot({path:SS+'flip-390x844-admin-front.png'});
+  require('fs').copyFileSync(SS+'flip-390x844-admin-front.png','/workspace/m3-layout/flipcard-390x844-front-admin.png');
+
+  // mark some squares, then flip
+  const markIdx=[0,1,6,8];
+  for(const i of markIdx){await p.locator('#grid .cell[data-i="'+i+'"]').tap();await p.waitForTimeout(450)}
+  const marksBefore=await p.evaluate(()=>window.__bingo.state.marks.map(x=>x?1:0).join(''));
+  await p.locator('#btnInfo').tap();
+  await p.waitForTimeout(250);
+  const mid=await p.evaluate(()=>getComputedStyle(document.querySelector('#flipper')).transitionDuration);
+  await p.waitForTimeout(800);
+  st=await flipState(p);
+  ok('FLIP: tapping Info flips to the back (rotateY 180, front hidden + inert + no pointer events)',st.flipped&&st.sceneFlipped&&st.frontAria==='true'&&st.backAria==='false'&&st.frontInert&&!st.backInert&&st.frontVis==='hidden'&&st.frontPE==='none'&&st.backPE!=='none'&&st.transform!=='none',JSON.stringify(st)+' transition '+mid);
+  ok('FLIP: flip transition is animated (non-zero duration)',parseFloat(mid)>0.1,mid);
+  const backTop=await p.evaluate(()=>{const b=document.querySelector('#btnBackToCard').getBoundingClientRect();const sc=getComputedStyle(document.querySelector('#backScroll'));return {text:document.querySelector('#btnBackToCard').textContent.trim(),top:Math.round(b.top),oy:sc.overflowY,expanded:document.querySelector('#btnInfo').getAttribute('aria-expanded')}});
+  ok('FLIP back: "← Back to Card" button at the top, back face scrolls vertically',/Back to Card/.test(backTop.text)&&/←/.test(backTop.text)&&backTop.top<120&&backTop.oy==='auto'&&backTop.expanded==='true',JSON.stringify(backTop));
+  await p.waitForTimeout(1200);
+  const lb=await p.evaluate(()=>({rows:[...document.querySelectorAll('#embLbList .lb-row')].map(r=>r.querySelector('.lb-team').textContent.trim()),standalone:null}));
+  ok('FLIP back: embedded live leaderboard lists the event teams',lb.rows.length===3&&flipFrags.every(f=>lb.rows.includes(f.team)),JSON.stringify(lb.rows));
+  const listen=await p.evaluate(()=>{const a=document.querySelector('#btnListen');return {href:a.getAttribute('href'),target:a.getAttribute('target'),rel:a.getAttribute('rel'),text:a.textContent,visible:!!a.offsetParent,iframe:document.querySelectorAll('#cardBack iframe').length}});
+  ok('FLIP back: Listen Live link opens radio.html in a new tab (no iframe)',listen.href==='radio.html'&&listen.target==='_blank'&&/noopener/.test(listen.rel)&&/Listen Live/.test(listen.text)&&listen.visible&&listen.iframe===0,JSON.stringify(listen));
+  const admBack=await p.evaluate(()=>({secHidden:document.querySelector('#adminSec').classList.contains('hidden'),btnHidden:document.querySelector('#btnFinale').classList.contains('hidden'),text:document.querySelector('#btnFinale').textContent,inBack:!!document.querySelector('#cardBack #btnFinale')}));
+  ok('FLIP back: admin card shows Skip to Finale on the back face',admBack.inBack&&!admBack.secHidden&&!admBack.btnHidden&&/Skip to Finale/.test(admBack.text),JSON.stringify(admBack));
+  const syncBack=await p.evaluate(()=>({state:document.querySelector('#backSyncHealth').dataset.state,text:document.querySelector('#backSyncHealth').textContent.trim()}));
+  ok('FLIP back: sync status shown on the back face',syncBack.state==='live'&&/Live/.test(syncBack.text),JSON.stringify(syncBack));
+  oc=await overlapCheck(p,'back');
+  ok('FLIP back 390x844: back-face controls do not overlap or get covered',oc.problems.length===0,JSON.stringify(oc));
+  await p.screenshot({path:SS+'flip-390x844-admin-back.png'});
+  require('fs').copyFileSync(SS+'flip-390x844-admin-back.png','/workspace/m3-layout/flipcard-390x844-back-admin.png');
+
+  // embedded leaderboard preview modal (shaded pre-lock)
+  await p.locator('#embLbList .lb-row').first().scrollIntoViewIfNeeded();
+  await p.locator('#embLbList .lb-row').first().tap();await p.waitForTimeout(300);
+  const prev=await p.evaluate(()=>{const m=document.querySelector('#lbPreviewModal');if(!m)return null;const g=m.querySelector('.lb-mini-grid');return {mode:g.dataset.mode,cells:g.querySelectorAll('.lb-cell').length,filled:g.querySelectorAll('.lb-cell.filled').length,text:g.textContent.replace(/⭐/g,'').trim()}});
+  ok('FLIP back: tapping a leaderboard team opens the read-only card preview (shaded before lock-in)',!!prev&&prev.mode==='shaded'&&prev.cells===25&&prev.text==='',JSON.stringify(prev));
+  await p.screenshot({path:SS+'flip-390x844-back-preview.png'});
+  require('fs').copyFileSync(SS+'flip-390x844-back-preview.png','/workspace/m3-layout/flipcard-390x844-back-preview.png');
+  if(prev){await p.locator('#lbPreviewModal [data-act=close]').tap();await p.waitForTimeout(200)}
+  ok('FLIP back: preview closes and the card stays flipped',await p.locator('#lbPreviewModal').count()===0&&await p.evaluate(()=>window.__bingo.isCardFlipped()));
+
+  // admin skip modal from the back face: open step 1 and cancel
+  await p.locator('#btnFinale').scrollIntoViewIfNeeded();
+  await p.locator('#btnFinale').tap();await p.waitForTimeout(250);
+  ok('FLIP back: Skip to Finale opens its first confirmation step',await p.locator('#btnFinaleNext').count()===1);
+  await p.screenshot({path:SS+'flip-390x844-back-finale-confirm.png'});
+  await p.evaluate(()=>document.querySelectorAll('.modal').forEach(m=>m.remove()));
+
+  // theme + help from back face
+  await p.locator('#btnMenu').tap();await p.waitForTimeout(250);
+  ok('FLIP back: Theme opens the theme picker',await p.locator('.modal .themes button').count()>0);
+  await p.locator('.modal [data-act=close]').tap();await p.waitForTimeout(200);
+  await p.locator('#btnHelp').tap();await p.waitForTimeout(250);
+  ok('FLIP back: Help / Rules opens How to Play',/How to Play/.test(await p.locator('.modal').innerText().catch(()=>'')));
+  await p.evaluate(()=>document.querySelectorAll('.modal').forEach(m=>m.remove()));
+
+  // marks made while flipped? marks happen on front; simulate remote mark while flipped via state sync is covered below.
+  await p.locator('#btnBackToCard').tap();await p.waitForTimeout(900);
+  st=await flipState(p);
+  const marksAfter=await p.evaluate(()=>window.__bingo.state.marks.map(x=>x?1:0).join(''));
+  const domMarks=await p.evaluate(()=>[...document.querySelectorAll('#grid .cell')].map(c=>c.classList.contains('marked')?1:0).join(''));
+  ok('FLIP back-to-card: flips to the front with all marks preserved',!st.flipped&&st.backAria==='true'&&st.frontAria==='false'&&marksAfter===marksBefore&&domMarks===marksBefore,marksBefore+' -> '+marksAfter+' dom '+domMarks);
+  // cells still tappable after flipping back
+  await p.locator('#grid .cell[data-i="12"]').count();
+  const freeTap=await p.evaluate(()=>{const c=[...document.querySelectorAll('#grid .cell')].find(c=>!c.classList.contains('marked')&&!c.classList.contains('free'));return +c.dataset.i});
+  await p.locator('#grid .cell[data-i="'+freeTap+'"]').tap();await p.waitForTimeout(500);
+  ok('FLIP: grid responds to taps again after flipping back',await p.evaluate(i=>!!window.__bingo.state.marks[i],freeTap));
+  await ctx.close();
+
+  // ---- non-admin card: no Skip to Finale on back ----
+  ({ctx,p}=await openCard(flipFrags[nonAdminIdx].test));
+  await p.locator('#btnInfo').tap();await p.waitForTimeout(900);
+  const nonAdm=await p.evaluate(()=>({secHidden:document.querySelector('#adminSec').classList.contains('hidden'),btnHidden:document.querySelector('#btnFinale').classList.contains('hidden'),secVisible:!!document.querySelector('#adminSec').offsetParent}));
+  ok('FLIP back: non-admin card never shows the admin Skip to Finale section',nonAdm.secHidden&&nonAdm.btnHidden&&!nonAdm.secVisible,JSON.stringify(nonAdm));
+  await p.screenshot({path:SS+'flip-390x844-nonadmin-back.png'});
+  await ctx.close();
+
+  // ---- admin card without &at= and verify view ----
+  ({ctx,p}=await openCard(flipFrags[adminIdx].test.replace(/&at=[0-9a-f]{32}/,'')));
+  await p.locator('#btnInfo').tap();await p.waitForTimeout(900);
+  ok('FLIP back: admin card link without &at= hides Skip to Finale',await p.evaluate(()=>document.querySelector('#adminSec').classList.contains('hidden')&&!document.querySelector('#adminSec').offsetParent));
+  await ctx.close();
+
+  // ---- overlap checks at other viewports ----
+  for(const [w,h] of [[844,390],[360,740],[740,360]]){
+    ({ctx,p}=await openCard(flipFrags[adminIdx].test,w,h));
+    await p.evaluate(()=>{document.querySelector('#btnLock').classList.remove('hidden');document.querySelector('#cFooter').classList.remove('empty');window.__bingo.layoutCard&&window.__bingo.layoutCard()});
+    await p.waitForTimeout(200);
+    let o1=await overlapCheck(p,'front');
+    ok('FLIP front '+w+'x'+h+' (Lock In visible): no overlaps, all cells reachable',o1.problems.length===0,JSON.stringify(o1));
+    await p.screenshot({path:SS+'flip-'+w+'x'+h+'-admin-front.png'});
+    await p.locator('#btnInfo').tap();await p.waitForTimeout(900);
+    let o2=await overlapCheck(p,'back');
+    ok('FLIP back '+w+'x'+h+': back-face controls do not overlap or get covered',o2.problems.length===0,JSON.stringify(o2));
+    await p.screenshot({path:SS+'flip-'+w+'x'+h+'-admin-back.png'});
+    await ctx.close();
+  }
+
+  // ---- reduced motion ----
+  {
+    const m=await mk(390,844);
+    ({ctx,p}=m);
+    await p.emulateMedia({reducedMotion:'reduce'});
+    await p.goto(BASE);await p.waitForTimeout(300);
+    await p.evaluate(async(cards)=>{await window.BingoBoard.postRegister({event:cards[0].event,adminCardId:cards.find(c=>c.at).id,adminToken:cards.find(c=>c.at).at,adminTokenTest:cards.find(c=>c.at).atTest,cards:cards.map(c=>({id:c.id,team:c.team,goal:c.goal,theme:c.theme,needed:c.needed,marked:c.marked,free:!!c.free,items:c.items,wt:c.wt,wtTest:c.wtTest}))},'demo')},gen);
+    await p.goto(flipFrags[adminIdx].test);await p.waitForTimeout(900);await dismissHelp(p);
+    const rm0=await p.evaluate(()=>({match:matchMedia('(prefers-reduced-motion: reduce)').matches,flipperT:getComputedStyle(document.querySelector('#flipper')).transitionDuration,backT:getComputedStyle(document.querySelector('#cardBack')).transitionProperty,backDur:getComputedStyle(document.querySelector('#cardBack')).transitionDuration}));
+    await p.locator('#btnInfo').tap();await p.waitForTimeout(700);
+    const rm1=await p.evaluate(()=>({flipped:window.__bingo.isCardFlipped(),flipper:getComputedStyle(document.querySelector('#flipper')).transform,back:getComputedStyle(document.querySelector('#cardBack')).transform,backOpacity:getComputedStyle(document.querySelector('#cardBack')).opacity,frontOpacity:getComputedStyle(document.querySelector('#cardFront')).opacity,backVis:getComputedStyle(document.querySelector('#cardBack')).visibility}));
+    ok('FLIP reduced motion: prefers-reduced-motion uses a crossfade (no 3D rotation)',rm0.match&&parseFloat(rm0.flipperT)===0&&/opacity/.test(rm0.backT)&&rm1.flipped&&rm1.flipper==='none'&&rm1.back==='none'&&rm1.backOpacity==='1'&&rm1.frontOpacity==='0'&&rm1.backVis==='visible',JSON.stringify({rm0,rm1}));
+    await p.screenshot({path:SS+'flip-390x844-reduced-motion-back.png'});
+    await p.locator('#btnBackToCard').tap();await p.waitForTimeout(600);
+    ok('FLIP reduced motion: Back to Card returns to the front',!(await p.evaluate(()=>window.__bingo.isCardFlipped()))&&await p.locator('#btnInfo').isVisible());
+    await ctx.close();
+  }
+
+  // ---- live bidirectional sync keeps running while flipped; secondary device Take Over on back ----
+  {
+    const flipMock=await createBoardMock();
+    const mkF=async(devId)=>{
+      const c=await b.newContext({viewport:{width:390,height:844},deviceScaleFactor:2,isMobile:true,hasTouch:true});
+      await c.addInitScript(({murl,did})=>{let cfg;Object.defineProperty(window,'BOARD_CONFIG',{configurable:true,enumerable:true,get(){return cfg},set(v){cfg=Object.assign({},v||{},{provider:'supabase',supabaseUrl:'',supabaseAnonKey:'local',mockUrl:murl})}});if(did)try{localStorage.setItem('xlb:deviceId',did)}catch(e){}},{murl:flipMock.url,did:devId});
+      await c.addInitScript(AUTO_UNLOCK,'demo');
+      return {ctx:c,p:await c.newPage()};
+    };
+    const g=await mkF('dev_flip_gen');
+    await g.p.goto(BASE);await g.p.waitForTimeout(400);
+    await g.p.fill('#gEvent','2026 Flip Sync');
+    await g.p.fill('#gTeams','Flip Sync A\nFlip Sync B');
+    await g.p.tap('#gGen');await g.p.waitForSelector('#cardsPanel:not(.hidden)',{timeout:5000});
+    const gc=await g.p.evaluate(()=>JSON.parse(localStorage.getItem('xlb:gen')).cards.map(c=>({id:c.id,team:c.team,url:window.__bingo.cardFrag(c,c.wtTest)})));
+    await g.ctx.close();
+    const url=BASE+'?syncMs=150#'+gc[0].url+'&qtest=1';
+    const A=await mkF('dev_flip_A');await A.p.goto(url);await A.p.waitForTimeout(700);await dismissHelp(A.p);
+    const B=await mkF('dev_flip_B');await B.p.goto(url);await B.p.waitForTimeout(900);await dismissHelp(B.p);
+    const navA=await A.p.evaluate(()=>performance.timeOrigin);
+    // B is secondary: Take Over control lives on the back face
+    await B.p.locator('#btnInfo').tap();await B.p.waitForTimeout(900);
+    const bRole=await B.p.evaluate(()=>({primary:window.__bingo.isPrimaryDevice(),roleVisible:!!document.querySelector('#roleBanner').offsetParent,takeVisible:!!document.querySelector('#btnTakeOver').offsetParent,primaryNoteHidden:document.querySelector('#backRolePrimary').classList.contains('hidden'),inBack:!!document.querySelector('#cardBack #btnTakeOver')}));
+    ok('FLIP back: secondary device sees sync status + Take Over Lock In on the back face',!bRole.primary&&bRole.inBack&&bRole.roleVisible&&bRole.takeVisible&&bRole.primaryNoteHidden,JSON.stringify(bRole));
+    await B.p.screenshot({path:SS+'flip-390x844-secondary-back.png'});
+    require('fs').copyFileSync(SS+'flip-390x844-secondary-back.png','/workspace/m3-layout/flipcard-390x844-back-secondary.png');
+    await B.p.locator('#btnBackToCard').tap();await B.p.waitForTimeout(900);
+
+    // A flips to the back; B marks a square; A receives it while flipped
+    await A.p.locator('#btnInfo').tap();await A.p.waitForTimeout(900);
+    const pick=await B.p.evaluate(()=>+[...document.querySelectorAll('#grid .cell')].find(c=>!c.classList.contains('free')&&!c.classList.contains('marked')).dataset.i);
+    await B.p.locator('#grid .cell[data-i="'+pick+'"]').tap();
+    let got=false;
+    for(let k=0;k<40&&!got;k++){await A.p.waitForTimeout(250);got=await A.p.evaluate(i=>!!window.__bingo.state.marks[i],pick)}
+    const aWhile=await A.p.evaluate(()=>({flipped:window.__bingo.isCardFlipped(),nav:performance.timeOrigin,rows:document.querySelectorAll('#embLbList .lb-row').length}));
+    ok('FLIP sync: a mark from the other device arrives while this card is flipped to the back (no reload)',got&&aWhile.flipped&&aWhile.nav===navA,JSON.stringify({got,pick,aWhile}));
+    // A marks from... A is primary; mark locally on front after flip back, B should see it
+    await A.p.locator('#btnBackToCard').tap();await A.p.waitForTimeout(900);
+    const aFront=await A.p.evaluate(i=>({marked:!!window.__bingo.state.marks[i],dom:document.querySelector('#grid .cell[data-i="'+i+'"]').classList.contains('marked'),nav:performance.timeOrigin}),pick);
+    ok('FLIP sync: remote mark is shown on the front after flipping back, still no reload',aFront.marked&&aFront.dom&&aFront.nav===navA,JSON.stringify(aFront));
+    const pick2=await A.p.evaluate(i=>+[...document.querySelectorAll('#grid .cell')].find(c=>!c.classList.contains('free')&&!c.classList.contains('marked')&&+c.dataset.i!==i).dataset.i,pick);
+    await A.p.locator('#grid .cell[data-i="'+pick2+'"]').tap();
+    let got2=false;
+    for(let k=0;k<40&&!got2;k++){await B.p.waitForTimeout(250);got2=await B.p.evaluate(i=>!!window.__bingo.state.marks[i],pick2)}
+    ok('FLIP sync: marks made after flipping back still sync to the other device',got2,String(pick2));
+    // embedded leaderboard updates live while on the back
+    await A.p.locator('#btnInfo').tap();await A.p.waitForTimeout(1500);
+    const emb=await A.p.evaluate(()=>[...document.querySelectorAll('#embLbList .lb-row')].map(r=>({team:r.querySelector('.lb-team').textContent.trim(),marked:r.querySelector('.lb-marked').textContent.trim()})));
+    ok('FLIP back: embedded leaderboard shows live progress for the synced cards',emb.length===2&&emb.some(r=>/[2-9] squares? marked/.test(r.marked)),JSON.stringify(emb));
+    // Take over from B's back face
+    await B.p.locator('#btnInfo').tap();await B.p.waitForTimeout(900);
+    await B.p.locator('#btnTakeOver').tap();
+    await B.p.locator('#btnTakeOverConfirm').waitFor({state:'visible',timeout:3000});
+    await B.p.locator('#btnTakeOverConfirm').tap();await B.p.waitForTimeout(1200);
+    const bAfter=await B.p.evaluate(()=>({primary:window.__bingo.isPrimaryDevice(),roleHidden:document.querySelector('#roleBanner').classList.contains('hidden'),flipped:window.__bingo.isCardFlipped()}));
+    ok('FLIP back: Take Over Lock In from the back face makes the secondary device primary',bAfter.primary&&bAfter.roleHidden,JSON.stringify(bAfter));
+    await A.ctx.close();await B.ctx.close();
+    if(flipMock.close)await flipMock.close();
+  }
 }
 
 await b.close();

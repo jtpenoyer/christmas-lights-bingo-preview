@@ -87,22 +87,56 @@
   <div id="verifyBanner" class="verifybanner hidden"></div>
   <div id="tamperBanner" class="tamperbanner hidden"></div>
   <div class="cardmain">
-   <div class="side">
-    <div class="hdr"><div class="team" id="cTeam"></div><div class="goalpill" id="cGoal"></div></div>
-    <div id="lockBanner" class="lockbanner hidden"></div>
-    <div id="roleBanner" class="rolebanner hidden"><span class="roletext">📱 Secondary device — another phone handles Lock In</span><button class="btn rolebtn" id="btnTakeOver" type="button">🔄 Take over Lock In</button></div>
-    <div id="syncHealth" class="synchealth hidden" role="status" aria-live="polite" data-state=""><span class="shdot" aria-hidden="true"></span><span class="shtext"></span></div>
-    <div class="footer" id="cFooter">
-     <button class="btn gold pulse hidden" id="btnLock">🔒 LOCK IN!</button>
-     <button class="btn gold hidden" id="btnCert">🏆 Certificate</button>
-     <button class="btn" id="btnBoard">📊 <span class="blbl">Leaderboard</span></button>
-     <button class="btn" id="btnMenu">🎨 Theme</button>
-     <button class="btn" id="btnHelp">❓ Help</button>
-     <a class="btn listenlive" id="btnListen" href="radio.html" target="_blank" rel="noopener">📻 Listen Live</a>
-     <button class="btn finalebtn hidden" id="btnFinale" type="button">⏭️ Skip to Finale</button>
+   <div class="flipscene" id="flipScene">
+    <div class="flipper" id="flipper">
+     <div class="face face-front" id="cardFront">
+      <div class="side">
+       <div class="hdr"><div class="team" id="cTeam"></div><div class="goalpill" id="cGoal"></div></div>
+       <div id="lockBanner" class="lockbanner hidden"></div>
+       <div class="frontstatus">
+        <div id="syncHealth" class="synchealth hidden" role="status" aria-live="polite" data-state=""><span class="shdot" aria-hidden="true"></span><span class="shtext"></span></div>
+        <button class="btn infobtn" id="btnInfo" type="button" aria-controls="cardBack" aria-expanded="false">ℹ️ Info</button>
+       </div>
+       <div class="footer" id="cFooter">
+        <button class="btn gold pulse hidden" id="btnLock">🔒 LOCK IN!</button>
+        <button class="btn gold hidden" id="btnCert">🏆 Certificate</button>
+       </div>
+      </div>
+      <div class="boardwrap" id="boardwrap"><div class="board" id="board"><div class="cardbanner" id="cBanner"></div><div class="letters"><span>B</span><span>I</span><span>N</span><span>G</span><span>O</span></div><div class="grid" id="grid"></div></div></div>
+     </div>
+     <div class="face face-back" id="cardBack" aria-hidden="true">
+      <div class="backtop">
+       <button class="btn backbtn" id="btnBackToCard" type="button">← Back to Card</button>
+       <div class="backtitle" id="backTeam"></div>
+      </div>
+      <div class="backscroll" id="backScroll">
+       <section class="backsec" id="backSyncSec">
+        <h3>🔄 Sync &amp; devices</h3>
+        <div id="backSyncHealth" class="synchealth" role="status" aria-live="polite" data-state=""><span class="shdot" aria-hidden="true"></span><span class="shtext"></span></div>
+        <div id="roleBanner" class="rolebanner backrole hidden"><span class="roletext">📱 Secondary device — another phone handles Lock In</span><button class="btn rolebtn" id="btnTakeOver" type="button">🔄 Take over Lock In</button></div>
+        <div id="backRolePrimary" class="hint backhint">📱 This device handles Lock In.</div>
+       </section>
+       <section class="backsec backactions">
+        <a class="btn listenlive" id="btnListen" href="radio.html" target="_blank" rel="noopener">📻 Listen Live</a>
+        <button class="btn" id="btnMenu" type="button">🎨 Theme</button>
+        <button class="btn" id="btnHelp" type="button">❓ Help / Rules</button>
+        <button class="btn" id="btnBoard" type="button">↗️ Full leaderboard</button>
+       </section>
+       <section class="backsec adminsec hidden" id="adminSec">
+        <h3>🛡️ Admin</h3>
+        <button class="btn finalebtn" id="btnFinale" type="button">⏭️ Skip to Finale</button>
+        <div class="hint backhint">Admin card only. Skipping cues DJ Santa’s finale right away, after two confirmations.</div>
+       </section>
+       <section class="backsec" id="backLbSec">
+        <h3>📊 Live Leaderboard</h3>
+        <div class="board-flags" id="embLbFlags"></div>
+        <div class="board-list emb-list" id="embLbList" aria-live="polite"></div>
+        <div class="hint backhint" id="embLbUpdated">Tap any team to preview their 5×5 grid — shaded while playing, revealed once locked in.</div>
+       </section>
+      </div>
+     </div>
     </div>
    </div>
-   <div class="boardwrap" id="boardwrap"><div class="board" id="board"><div class="cardbanner" id="cBanner"></div><div class="letters"><span>B</span><span>I</span><span>N</span><span>G</span><span>O</span></div><div class="grid" id="grid"></div></div></div>
   </div>
  </section>
 </div>
