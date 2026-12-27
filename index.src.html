@@ -51,6 +51,8 @@
     <label><input id="gFree" type="checkbox"> ⭐ Free center square</label>
     <label for="gCode">🔑 Organizer code (optional, keep it secret)</label><input id="gCode" type="text" autocomplete="off" maxlength="40" placeholder="e.g. rudolph42">
     <div style="display:flex;gap:8px;align-items:center;margin-top:4px"><span id="gCodeState" class="hint" style="flex:1"></span><button class="btn hidden" id="gCodeClear" type="button">✖ Remove code</button></div>
+    <label for="gStream">📻 Radio stream URL (optional, https://…/stream.mp3)</label><input id="gStream" type="url" inputmode="url" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="https://your-radio-host/stream.mp3">
+    <div class="hint" id="gStreamHint">If set, every card link carries this stream so the 📻 Radio button on the back of the card can play it right on the card.</div>
     <label for="gAdmin">🛡️ Admin card (optional — gets the “Skip to Finale” button)</label><select id="gAdmin"><option value="">None</option></select>
     <div class="hint">Pick at most one team to be the admin card. Only that team’s play link and test-mode link carry the secret admin token that unlocks the Skip to Finale button.</div>
     <div class="hint">Only needed to reset a card after it is locked in. Without a code, locked cards can never be reset. Only a scrambled fingerprint of the code goes into the card links.</div>
@@ -95,6 +97,7 @@
        <div id="lockBanner" class="lockbanner hidden"></div>
        <div class="frontstatus">
         <div id="syncHealth" class="synchealth hidden" role="status" aria-live="polite" data-state=""><span class="shdot" aria-hidden="true"></span><span class="shtext"></span></div>
+        <div id="radioPill" class="radiopill hidden" role="status" aria-live="polite" data-state="off" aria-label="Radio off" title="Radio off">🔇</div>
         <button class="btn infobtn" id="btnInfo" type="button" aria-controls="cardBack" aria-expanded="false">ℹ️ Info</button>
        </div>
        <div class="footer" id="cFooter">
@@ -117,7 +120,7 @@
         <div id="backRolePrimary" class="hint backhint">📱 This device handles Lock In.</div>
        </section>
        <section class="backsec backactions">
-        <a class="btn listenlive" id="btnListen" href="radio.html" target="_blank" rel="noopener">📻 Listen Live</a>
+        <button class="btn radiotoggle" id="btnRadioToggle" type="button" data-state="off" aria-pressed="false">🔇 Radio: Off — Tap to Listen</button>
         <button class="btn" id="btnMenu" type="button">🎨 Theme</button>
         <button class="btn" id="btnHelp" type="button">❓ Help / Rules</button>
         <button class="btn" id="btnBoard" type="button">↗️ Full leaderboard</button>
@@ -141,6 +144,8 @@
  </section>
 </div>
 <div id="toast" class="toast hidden"></div>
+<!-- Card radio playback only (never uses the microphone). Lives outside the flipping card so flips, marks, modals and lock-in never interrupt it. -->
+<audio id="radioAudio" preload="none" playsinline webkit-playsinline></audio>
 <div id="boardSyncFail" class="boardsync hidden">board sync failed</div>
 <script>/*QR*/</script>
 <script>/*CONFIG*/</script>
