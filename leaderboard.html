@@ -398,6 +398,25 @@ a.btn.listenlive{text-decoration:none;display:inline-block;line-height:1.25}
 
 #card.land .face-front{gap:18px}
 #card.land .face-front .footer .btn{margin:0 2px}
+
+/* ===== Card radio (inline live stream) ===== */
+.radiopill{display:inline-flex;align-items:center;justify-content:center;flex:0 0 auto;min-width:30px;height:26px;padding:0 7px;border-radius:999px;background:rgba(255,255,255,.92);color:#222;border:2px solid rgba(0,0,0,.18);font-weight:800;font-size:clamp(12px,3vw,14px);line-height:1;white-space:nowrap}
+.radiopill[data-state=live]{border-color:#1a8f3c;background:#e8f8ee;box-shadow:0 0 0 2px rgba(26,143,60,.25)}
+.radiopill[data-state=connecting],.radiopill[data-state=buffering],.radiopill[data-state=reconnecting]{border-color:#d4a400;background:#fff6d6;animation:shpulse 1s infinite}
+.radiopill[data-state=offline]{border-color:#c8102e}
+.radiopill[data-state=nostream]{opacity:.7}
+.frontstatus{flex-wrap:nowrap;max-width:100%}
+.frontstatus .synchealth{min-width:0;flex:0 1 auto}
+.btn.radiotoggle{flex:1 1 100%;text-align:center}
+.btn.radiotoggle[data-state=live]{background:linear-gradient(#2ecc71,#1a8f3c);color:#fff;border:2px solid #fff}
+.btn.radiotoggle[data-state=connecting],.btn.radiotoggle[data-state=buffering]{background:#fff6d6;border:2px solid #d4a400}
+.btn.radiotoggle[data-state=reconnecting],.btn.radiotoggle[data-state=offline]{background:#ffe8cc;border:2px solid #e07000}
+.btn.radiotoggle.nostream{opacity:.75}
+#card.land .backactions .btn.radiotoggle{flex:1 1 40%}
+#radioAudio{display:none}
+/* Long offline sync label wraps instead of clipping now that the radio pill shares the row */
+.frontstatus .synchealth[data-state=offline]{white-space:normal;text-align:left}
+.frontstatus .synchealth[data-state=offline] .shtext{white-space:normal}
 </style>
 <style>/* Leaderboard page — festive, readable on a phone, bold on a TV */
 html,body{height:100%}

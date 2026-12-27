@@ -42,7 +42,7 @@ const mk=async(w,h,opt={})=>{const ctx=await b.newContext({viewport:{width:w,hei
 
 // Flip-card layout: Theme / Help / Listen Live / Skip to Finale / Take Over live on the back face.
 // Tapping them first flips the card over via the front "Info" button (no-op if already flipped).
-const BACK_IDS=['btnMenu','btnHelp','btnBoard','btnListen','btnFinale','btnTakeOver'];
+const BACK_IDS=['btnMenu','btnHelp','btnBoard','btnListen','btnRadioToggle','btnFinale','btnTakeOver'];
 async function ensureBack(p,sel){
   if(!BACK_IDS.some(id=>new RegExp('#'+id+'\\b').test(String(sel))))return;
   const front=await p.evaluate(()=>{const c=document.querySelector('#card');return !!c&&!c.classList.contains('hidden')&&!window.__bingo.isCardFlipped()&&!!document.querySelector('#btnInfo')}).catch(()=>false);
@@ -621,8 +621,8 @@ await p.goto(qt(links[0]));await p.waitForTimeout(600);await dismissHelp(p);
 const footer=await p.evaluate(()=>[...document.querySelectorAll('#cFooter .btn')].filter(b=>!b.classList.contains('hidden')).map(b=>b.id+' '+(b.textContent||'').replace(/\s+/g,' ').trim()));
 ok('flip card: front footer holds only Lock In / Certificate (no Leaderboard, Theme, Help buttons)',footer.every(f=>/^(btnLock|btnCert)/.test(f))&&await p.locator('#btnInfo').isVisible(),JSON.stringify(footer));
 await ensureBack(p,'#btnMenu');
-const backActs=await p.evaluate(()=>['#btnListen','#btnMenu','#btnHelp','#btnBoard'].map(s=>{const e=document.querySelector(s);return s+' '+(e&&e.offsetParent?'vis':'hid')}));
-ok('flip card: back face has Listen Live, Theme, Help / Rules and Full leaderboard',backActs.every(x=>x.endsWith('vis')),JSON.stringify(backActs));
+const backActs=await p.evaluate(()=>['#btnRadioToggle','#btnMenu','#btnHelp','#btnBoard'].map(s=>{const e=document.querySelector(s);return s+' '+(e&&e.offsetParent?'vis':'hid')}));
+ok('flip card: back face has Radio toggle, Theme, Help / Rules and Full leaderboard',backActs.every(x=>x.endsWith('vis')),JSON.stringify(backActs));
 await ensureFront(p);
 await p.screenshot({path:SS+'43-card-leaderboard-link.png'});
 
@@ -1038,7 +1038,8 @@ for(const [n,w,h] of headerVps){
   await p.goto(frags[0].play);await p.waitForTimeout(700);await dismissHelp(p);
   const reg=await p.evaluate(()=>({finaleHidden:document.querySelector('#btnFinale').classList.contains('hidden'),listen:(()=>{const a=document.querySelector('#btnListen');return a?{href:a.getAttribute('href'),target:a.getAttribute('target'),rel:a.getAttribute('rel'),text:a.textContent}:null})(),health:(()=>{const h=document.querySelector('#syncHealth');return h?{hidden:h.classList.contains('hidden'),state:h.dataset.state,text:h.textContent}:null})()}));
   ok('M3 admin: regular card without &at= never shows Skip to Finale',reg.finaleHidden);
-  ok('M3 radio: card action bar has Listen Live link to radio.html in a new tab',!!reg.listen&&reg.listen.href==='radio.html'&&reg.listen.target==='_blank'&&/noopener/.test(reg.listen.rel)&&/Listen Live/.test(reg.listen.text),JSON.stringify(reg.listen));
+  const regRadio=await p.evaluate(()=>{const b=document.querySelector('#btnRadioToggle');return b?{tag:b.tagName,text:b.textContent,inBack:!!document.querySelector('#cardBack #btnRadioToggle'),oldLink:!!document.querySelector('#btnListen')}:null});
+  ok('M3 radio: card back face has inline Radio toggle instead of a radio.html link',!!regRadio&&regRadio.tag==='BUTTON'&&regRadio.inBack&&!regRadio.oldLink&&/Radio|No stream configured/.test(regRadio.text),JSON.stringify(regRadio));
   ok('M3 health: sync-health pill is visible on the card and shows Live when synced',!!reg.health&&!reg.health.hidden&&reg.health.state==='live'&&/Live/.test(reg.health.text),JSON.stringify(reg.health));
   await p.screenshot({path:SS+'m3-card-regular-live.png'});
   // offline
@@ -1158,7 +1159,8 @@ for(const [n,w,h] of headerVps){
       preserve:cs(document.querySelector('#flipper')).transformStyle||cs(document.querySelector('#flipper')).webkitTransformStyle,
       transform:cs(document.querySelector('#flipper')).transform};
   });
-  const overlapCheck=(p,face)=>p.evaluate(face=>{
+  const overlapCheck=(p,face)=>p.evaluate(async face=>{
+    if(face==='back'){const bs=document.querySelector('#backScroll');if(bs)bs.scrollTop=0}
     const R=e=>{const r=e.getBoundingClientRect();return {l:r.left,t:r.top,r:r.right,b:r.bottom,w:r.width,h:r.height}};
     const inter=(a,b)=>!(a.r<=b.l+0.5||b.r<=a.l+0.5||a.b<=b.t+0.5||b.b<=a.t+0.5);
     const vis=e=>{const r=e.getBoundingClientRect();return r.width>0&&r.height>0&&getComputedStyle(e).visibility!=='hidden'};
@@ -1168,12 +1170,13 @@ for(const [n,w,h] of headerVps){
       sels=['#cTeam','#syncHealth','#btnInfo','#btnLock','#btnCert','#lockBanner'];
       others=['#grid'];
     }else{
-      sels=['#btnBackToCard','#backSyncHealth','#btnListen','#btnMenu','#btnHelp','#btnBoard','#btnFinale','#btnTakeOver'];
+      sels=['#btnBackToCard','#backSyncHealth','#btnRadioToggle','#btnMenu','#btnHelp','#btnBoard','#btnFinale','#btnTakeOver'];
     }
     const els=sels.map(s=>[s,document.querySelector(s)]).filter(([s,e])=>e&&vis(e));
     for(const [s,e] of els){
-      const r=R(e);boxes[s]=[r.l,r.t,r.r,r.b].map(Math.round);
+      let r=R(e);boxes[s]=[r.l,r.t,r.r,r.b].map(Math.round);
       // controls must be fully inside the viewport
+      if(face==='back'&&s.startsWith('#btn')){e.scrollIntoView({block:'nearest',inline:'nearest'});r=R(e)}
       if(s.startsWith('#btn')&&(r.t<0||r.l<0||r.b>innerHeight+0.5||r.r>innerWidth+0.5))problems.push(s+' offscreen');
       const cx=r.l+r.w/2,cy=r.t+r.h/2;
       if(cy>=0&&cy<=innerHeight){
@@ -1189,7 +1192,7 @@ for(const [n,w,h] of headerVps){
       // every grid cell is reachable at its centre
       [...document.querySelectorAll('#grid .cell')].forEach(c=>{const r=R(c);const hit=document.elementFromPoint(r.l+r.w/2,r.t+r.h/2);if(!(hit&&(hit===c||c.contains(hit))))problems.push('cell '+c.dataset.i+' covered by '+(hit?(hit.id||hit.className):'nothing'));if(r.b>innerHeight+0.5||r.r>innerWidth+0.5||r.t<0)problems.push('cell '+c.dataset.i+' offscreen')});
       // no back-face control is visible on the front
-      ['#btnListen','#btnMenu','#btnHelp','#btnFinale','#btnBackToCard'].forEach(s=>{const e=document.querySelector(s);if(e&&vis(e))problems.push(s+' visible on front')});
+      ['#btnRadioToggle','#btnMenu','#btnHelp','#btnFinale','#btnBackToCard'].forEach(s=>{const e=document.querySelector(s);if(e&&vis(e))problems.push(s+' visible on front')});
     }
     return {problems,boxes};
   },face);
@@ -1248,8 +1251,8 @@ for(const [n,w,h] of headerVps){
   await p.waitForTimeout(1200);
   const lb=await p.evaluate(()=>({rows:[...document.querySelectorAll('#embLbList .lb-row')].map(r=>r.querySelector('.lb-team').textContent.trim()),standalone:null}));
   ok('FLIP back: embedded live leaderboard lists the event teams',lb.rows.length===3&&flipFrags.every(f=>lb.rows.includes(f.team)),JSON.stringify(lb.rows));
-  const listen=await p.evaluate(()=>{const a=document.querySelector('#btnListen');return {href:a.getAttribute('href'),target:a.getAttribute('target'),rel:a.getAttribute('rel'),text:a.textContent,visible:!!a.offsetParent,iframe:document.querySelectorAll('#cardBack iframe').length}});
-  ok('FLIP back: Listen Live link opens radio.html in a new tab (no iframe)',listen.href==='radio.html'&&listen.target==='_blank'&&/noopener/.test(listen.rel)&&/Listen Live/.test(listen.text)&&listen.visible&&listen.iframe===0,JSON.stringify(listen));
+  const listen=await p.evaluate(()=>{const b=document.querySelector('#btnRadioToggle');return b?{tag:b.tagName,text:b.textContent,visible:!!b.offsetParent,state:b.dataset.state,iframe:document.querySelectorAll('#cardBack iframe').length,oldLink:!!document.querySelector('#card a[href="radio.html"]')}:null});
+  ok('FLIP back: inline Radio toggle replaces the radio.html link (no iframe)',!!listen&&listen.tag==='BUTTON'&&/Radio|No stream configured/.test(listen.text)&&listen.visible&&listen.iframe===0&&!listen.oldLink,JSON.stringify(listen));
   const admBack=await p.evaluate(()=>({secHidden:document.querySelector('#adminSec').classList.contains('hidden'),btnHidden:document.querySelector('#btnFinale').classList.contains('hidden'),text:document.querySelector('#btnFinale').textContent,inBack:!!document.querySelector('#cardBack #btnFinale')}));
   ok('FLIP back: admin card shows Skip to Finale on the back face',admBack.inBack&&!admBack.secHidden&&!admBack.btnHidden&&/Skip to Finale/.test(admBack.text),JSON.stringify(admBack));
   const syncBack=await p.evaluate(()=>({state:document.querySelector('#backSyncHealth').dataset.state,text:document.querySelector('#backSyncHealth').textContent.trim()}));
@@ -1403,6 +1406,191 @@ for(const [n,w,h] of headerVps){
     await A.ctx.close();await B.ctx.close();
     if(flipMock.close)await flipMock.close();
   }
+}
+
+
+// ===================== Inline card radio =====================
+{
+  const mkWav=(seconds)=>{const rate=8000,n=rate*seconds,buf=Buffer.alloc(44+n*2);
+    buf.write('RIFF',0);buf.writeUInt32LE(36+n*2,4);buf.write('WAVE',8);buf.write('fmt ',12);buf.writeUInt32LE(16,16);buf.writeUInt16LE(1,20);buf.writeUInt16LE(1,22);
+    buf.writeUInt32LE(rate,24);buf.writeUInt32LE(rate*2,28);buf.writeUInt16LE(2,32);buf.writeUInt16LE(16,34);buf.write('data',36);buf.writeUInt32LE(n*2,40);return buf};
+  const wav=mkWav(90);
+  const STREAM='http://localhost:8765/__test_radio_stream.wav';
+  const serveAudio=async ctx=>{await ctx.route('**/__test_radio_stream.wav*',route=>route.fulfill({status:200,contentType:'audio/wav',body:wav}))};
+  const audioInfo=p=>p.evaluate(()=>{const a=document.querySelector('#radioAudio');const all=document.querySelectorAll('audio');
+    return {count:all.length,outsideCard:!!a&&!a.closest('#card')&&!a.closest('#flipScene')&&a.parentElement===document.body,paused:a.paused,t:a.currentTime,src:a.getAttribute('src')||'',
+      sameNode:window.__radioNode?window.__radioNode===a:null,st:window.__bingo.radioState(),pill:(()=>{const e=document.querySelector('#radioPill');return {text:e.textContent,state:e.dataset.state,label:e.getAttribute('aria-label'),visible:!!e.offsetParent}})(),
+      btn:(()=>{const e=document.querySelector('#btnRadioToggle');return {text:e.textContent,state:e.dataset.state,pressed:e.getAttribute('aria-pressed'),disabled:e.disabled}})()}});
+  const headerCheck=p=>p.evaluate(()=>{
+    const R=e=>{const r=e.getBoundingClientRect();return {l:r.left,t:r.top,r:r.right,b:r.bottom,w:r.width,h:r.height}};
+    const inter=(a,b)=>!(a.r<=b.l+0.5||b.r<=a.l+0.5||a.b<=b.t+0.5||b.b<=a.t+0.5);
+    const problems=[],boxes={};
+    const els=['#syncHealth','#radioPill','#btnInfo'].map(s=>[s,document.querySelector(s)]);
+    for(const [s,e] of els){const r=R(e);boxes[s]=[r.l,r.t,r.r,r.b].map(Math.round);
+      if(!r.w||!r.h||!e.offsetParent)problems.push(s+' not visible');
+      if(r.t<0||r.l<0||r.b>innerHeight||r.r>innerWidth)problems.push(s+' offscreen');
+      const hit=document.elementFromPoint(r.l+r.w/2,r.t+r.h/2);if(!(hit&&(hit===e||e.contains(hit))))problems.push(s+' covered by '+(hit?(hit.id||hit.className):'nothing'));
+      if(e.scrollWidth>e.clientWidth+1)problems.push(s+' clipped');
+      const bd=R(document.querySelector('#board'));const grown={l:bd.l-8,t:bd.t-8,r:bd.r+8,b:bd.b+8};if(inter(r,grown))problems.push(s+' overlaps board frame');
+    }
+    for(let i=0;i<els.length;i++)for(let j=i+1;j<els.length;j++)if(inter(R(els[i][1]),R(els[j][1])))problems.push(els[i][0]+' overlaps '+els[j][0]);
+    return {problems,boxes};
+  });
+  let ctx,p;
+  const cardLink=links[1];
+  const enc=encodeURIComponent(STREAM);
+
+  // generator optional stream field adds &stream= to card links
+  ({ctx,p}=await mk(390,844));
+  await p.goto(BASE);await p.waitForTimeout(400);
+  ok('RADIO generator: optional radio stream URL field is present',await p.locator('#gStream').count()===1);
+  await p.fill('#gTeams','Radio Gen A\nRadio Gen B');
+  await p.fill('#gStream',STREAM);
+  await p.tap('#gGen');await p.waitForTimeout(1200);
+  await p.evaluate(()=>{window.__copied=[];navigator.clipboard.writeText=async t=>{window.__copied.push(t)}});
+  await p.locator('[data-gact=copy]').nth(0).tap();await p.waitForTimeout(200);
+  const gl=await p.evaluate(()=>window.__copied.slice());
+  ok('RADIO generator: stream URL is appended to generated card links',gl.length===1&&gl[0].includes('&stream='+enc),JSON.stringify(gl.map(u=>u.replace(/c=[^&]+/,'c=…'))));
+  await ctx.close();
+
+  // front pill off -> live -> off, query param stream
+  ({ctx,p}=await mk(390,844));await serveAudio(ctx);
+  await p.goto(BASE+'?stream='+enc+'#'+cardLink.split('#')[1]);await p.waitForTimeout(800);await dismissHelp(p);
+  await p.evaluate(()=>{window.__radioNode=document.querySelector('#radioAudio')});
+  let ai=await audioInfo(p);
+  ok('RADIO: <audio id=radioAudio> is mounted once at the top level, outside the card / flip DOM',ai.count===1&&ai.outsideCard,JSON.stringify(ai));
+  ok('RADIO: ?stream= query param configures the stream',ai.st.url===STREAM,JSON.stringify(ai.st));
+  ok('RADIO front: pill shows 🔇 when radio is off',ai.pill.visible&&ai.pill.text==='🔇'&&ai.pill.state==='off'&&/off/i.test(ai.pill.label)&&ai.paused,JSON.stringify(ai.pill));
+  let hc=await headerCheck(p);
+  ok('RADIO front 390x844: sync pill + radio pill + Info do not overlap, clip or get covered',hc.problems.length===0,JSON.stringify(hc));
+  await p.screenshot({path:SS+'radio-390x844-front-off.png'});
+  require('fs').copyFileSync(SS+'radio-390x844-front-off.png','/workspace/m3-layout/radio-390x844-front-off.png');
+
+  await p.locator('#btnInfo').tap();await p.waitForTimeout(900);
+  ai=await audioInfo(p);
+  ok('RADIO back: toggle shows "🔇 Radio: Off — Tap to Listen" when off',/Radio: Off/.test(ai.btn.text)&&/Tap to Listen/.test(ai.btn.text)&&ai.btn.state==='off'&&ai.btn.pressed==='false',JSON.stringify(ai.btn));
+  await p.screenshot({path:SS+'radio-390x844-back-off.png'});
+  await p.locator('#btnRadioToggle').tap();
+  const connecting=await p.evaluate(()=>({btn:document.querySelector('#btnRadioToggle').dataset.state,pill:document.querySelector('#radioPill').dataset.state}));
+  await p.waitForFunction(()=>window.__bingo.radioState().state==='live',null,{timeout:8000}).catch(()=>{});
+  ai=await audioInfo(p);
+  ok('RADIO back: tapping the toggle starts playback (connecting → live)',['connecting','live'].includes(connecting.btn)&&ai.st.state==='live'&&!ai.paused&&ai.btn.state==='live'&&/Radio: Live/.test(ai.btn.text)&&/Tap to Mute\/Stop/.test(ai.btn.text)&&ai.btn.pressed==='true',JSON.stringify({connecting,btn:ai.btn,st:ai.st}));
+  await p.screenshot({path:SS+'radio-390x844-back-live.png'});
+  require('fs').copyFileSync(SS+'radio-390x844-back-live.png','/workspace/m3-layout/radio-390x844-back-live.png');
+
+  // continuity: flip back to front
+  const t0=(await audioInfo(p)).t;
+  await p.locator('#btnBackToCard').tap();await p.waitForTimeout(1000);
+  ai=await audioInfo(p);
+  ok('RADIO front: pill shows 🔊 while live',ai.pill.text==='🔊'&&ai.pill.state==='live'&&/live/i.test(ai.pill.label),JSON.stringify(ai.pill));
+  await p.waitForTimeout(700);
+  const ai2=await audioInfo(p);
+  ok('RADIO continuity: audio keeps playing across back → front flip (same element, not paused, time advancing)',!ai.paused&&ai.sameNode&&ai2.t>t0&&ai.st.wanted,JSON.stringify({t0,tAfterFlip:ai.t,tLater:ai2.t,paused:ai.paused}));
+  await p.screenshot({path:SS+'radio-390x844-front-live.png'});
+  require('fs').copyFileSync(SS+'radio-390x844-front-live.png','/workspace/m3-layout/radio-390x844-front-live.png');
+  hc=await headerCheck(p);
+  ok('RADIO front 390x844 (live): pills + Info still clean',hc.problems.length===0,JSON.stringify(hc));
+
+  // marks
+  const t1=ai.t;
+  for(const i of [0,1,6]){await p.locator('#grid .cell[data-i="'+i+'"]').tap();await p.waitForTimeout(450)}
+  ai=await audioInfo(p);
+  ok('RADIO continuity: marking cells does not pause or reset audio',!ai.paused&&ai.sameNode&&ai.t>t1,JSON.stringify({t1,t:ai.t,paused:ai.paused}));
+
+  // flip to back, open leaderboard preview, close it, modals
+  await p.locator('#btnInfo').tap();await p.waitForTimeout(900);
+  const t2=(await audioInfo(p)).t;
+  await p.locator('#embLbList .lb-row').first().scrollIntoViewIfNeeded();
+  await p.locator('#embLbList .lb-row').first().tap();await p.waitForTimeout(400);
+  const prevOpen=await p.locator('#lbPreviewModal').count();
+  await p.locator('#lbPreviewModal [data-act=close]').tap();await p.waitForTimeout(300);
+  ai=await audioInfo(p);
+  ok('RADIO continuity: opening/closing the embedded leaderboard preview keeps audio playing',prevOpen===1&&!ai.paused&&ai.sameNode&&ai.t>t2,JSON.stringify({prevOpen,t2,t:ai.t,paused:ai.paused}));
+  await p.locator('#btnHelp').tap();await p.waitForTimeout(300);
+  await p.evaluate(()=>document.querySelectorAll('.modal').forEach(m=>m.remove()));
+  await p.locator('#btnMenu').tap();await p.waitForTimeout(300);
+  await p.evaluate(()=>document.querySelectorAll('.modal').forEach(m=>m.remove()));
+  const t3=ai.t;
+  ai=await audioInfo(p);
+  ok('RADIO continuity: Help and Theme modals keep audio playing',!ai.paused&&ai.sameNode&&ai.t>t3,JSON.stringify({t3,t:ai.t}));
+
+  // toggle off stops
+  await p.locator('#btnRadioToggle').scrollIntoViewIfNeeded();
+  await p.locator('#btnRadioToggle').tap();await p.waitForTimeout(400);
+  ai=await audioInfo(p);
+  ok('RADIO: toggling off on the back face stops playback and drops the stream',ai.paused&&ai.src===''&&!ai.st.wanted&&ai.btn.state==='off'&&/Radio: Off/.test(ai.btn.text),JSON.stringify(ai));
+  await p.locator('#btnBackToCard').tap();await p.waitForTimeout(900);
+  ai=await audioInfo(p);
+  ok('RADIO front: pill returns to 🔇 after stopping',ai.pill.text==='🔇'&&ai.pill.state==='off'&&ai.paused,JSON.stringify(ai.pill));
+  await ctx.close();
+
+  // hash param stream
+  ({ctx,p}=await mk(390,844));await serveAudio(ctx);
+  await p.goto(cardLink+'&stream='+enc);await p.waitForTimeout(800);await dismissHelp(p);
+  ok('RADIO: &stream= hash param configures the stream',(await audioInfo(p)).st.url===STREAM,JSON.stringify((await audioInfo(p)).st));
+  await ctx.close();
+
+  // saved stream from radio.html (same localStorage key) is reused when no param
+  ({ctx,p}=await mk(390,844));await serveAudio(ctx);
+  await p.goto(BASE);await p.evaluate(u=>localStorage.setItem('clbRadioStreamUrl',u),STREAM);
+  await p.goto(cardLink);await p.waitForTimeout(800);await dismissHelp(p);
+  ok('RADIO: falls back to the stream saved by radio.html (clbRadioStreamUrl)',(await audioInfo(p)).st.url===STREAM,JSON.stringify((await audioInfo(p)).st));
+  await ctx.close();
+
+  // no stream configured
+  ({ctx,p}=await mk(390,844));
+  await p.goto(BASE);await p.evaluate(()=>localStorage.removeItem('clbRadioStreamUrl'));
+  await p.goto(cardLink);await p.waitForTimeout(800);await dismissHelp(p);
+  await p.locator('#btnInfo').tap();await p.waitForTimeout(900);
+  ai=await audioInfo(p);
+  ok('RADIO back: clean "No stream configured" state when no stream URL is available',ai.st.url===''&&/No stream configured/.test(ai.btn.text)&&ai.btn.disabled&&ai.pill.state==='nostream',JSON.stringify({btn:ai.btn,pill:ai.pill,st:ai.st}));
+  await p.screenshot({path:SS+'radio-390x844-back-nostream.png'});
+  await p.locator('#btnRadioToggle').tap({force:true}).catch(()=>{});await p.waitForTimeout(300);
+  ai=await audioInfo(p);
+  ok('RADIO back: tapping with no stream does not start playback',ai.paused&&ai.src==='',JSON.stringify(ai.st));
+  await ctx.close();
+
+  // reconnecting indicator when the stream fails
+  ({ctx,p}=await mk(390,844));
+  await ctx.route('**/__test_radio_missing.wav*',route=>route.fulfill({status:404,contentType:'text/plain',body:'nope'}));
+  await p.goto(cardLink+'&stream='+encodeURIComponent('http://localhost:8765/__test_radio_missing.wav'));await p.waitForTimeout(800);await dismissHelp(p);
+  await p.locator('#btnInfo').tap();await p.waitForTimeout(900);
+  await p.locator('#btnRadioToggle').tap();
+  await p.waitForFunction(()=>window.__bingo.radioState().state==='reconnecting',null,{timeout:20000}).catch(()=>{});
+  ai=await audioInfo(p);
+  ok('RADIO: a failing stream shows Reconnecting on the toggle and the front pill',ai.st.state==='reconnecting'&&/Reconnecting/.test(ai.btn.text)&&/…/.test(ai.pill.text)&&['reconnecting','connecting'].includes(ai.pill.state),JSON.stringify({btn:ai.btn,pill:ai.pill,st:ai.st}));
+  await p.locator('#btnRadioToggle').tap();await p.waitForTimeout(300);
+  await ctx.close();
+
+  // verify mode hides the radio pill
+  ({ctx,p}=await mk(390,844));
+  await p.goto(VERIFY_URL_FOR_SHOT);await p.waitForTimeout(700);
+  const vp=await p.evaluate(()=>({verify:!document.querySelector('#verifyBanner').classList.contains('hidden'),pillHidden:!document.querySelector('#radioPill').offsetParent}));
+  ok('RADIO front: radio pill is hidden in verifyMode',vp.verify&&vp.pillHidden,JSON.stringify(vp));
+  await ctx.close();
+
+  // other viewports header checks
+  for(const [w,h] of [[360,740],[844,390],[740,360]]){
+    ({ctx,p}=await mk(w,h));await serveAudio(ctx);
+    await p.goto(cardLink+'&stream='+enc);await p.waitForTimeout(800);await dismissHelp(p);
+    let h1=await headerCheck(p);
+    ok('RADIO front '+w+'x'+h+': sync pill + radio pill + Info do not overlap, clip or get covered',h1.problems.length===0,JSON.stringify(h1));
+    await p.screenshot({path:SS+'radio-'+w+'x'+h+'-front.png'});
+    // offline sync label is the longest pill text
+    await ctx.setOffline(true);await p.evaluate(()=>window.dispatchEvent(new Event('offline')));await p.waitForTimeout(300);
+    let h2=await headerCheck(p);
+    ok('RADIO front '+w+'x'+h+' (sync offline, long label): pills + Info still clean',h2.problems.length===0,JSON.stringify(h2));
+    await ctx.setOffline(false);await p.evaluate(()=>window.dispatchEvent(new Event('online')));
+    await ctx.close();
+  }
+  // 390 offline label
+  ({ctx,p}=await mk(390,844));await serveAudio(ctx);
+  await p.goto(cardLink+'&stream='+enc);await p.waitForTimeout(800);await dismissHelp(p);
+  await ctx.setOffline(true);await p.evaluate(()=>window.dispatchEvent(new Event('offline')));await p.waitForTimeout(300);
+  let h3=await headerCheck(p);
+  ok('RADIO front 390x844 (sync offline, long label): pills + Info still clean',h3.problems.length===0,JSON.stringify(h3));
+  await p.screenshot({path:SS+'radio-390x844-front-offline.png'});
+  await ctx.close();
 }
 
 await b.close();

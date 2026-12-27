@@ -400,6 +400,25 @@ a.btn.listenlive{text-decoration:none;display:inline-block;line-height:1.25}
 
 #card.land .face-front{gap:18px}
 #card.land .face-front .footer .btn{margin:0 2px}
+
+/* ===== Card radio (inline live stream) ===== */
+.radiopill{display:inline-flex;align-items:center;justify-content:center;flex:0 0 auto;min-width:30px;height:26px;padding:0 7px;border-radius:999px;background:rgba(255,255,255,.92);color:#222;border:2px solid rgba(0,0,0,.18);font-weight:800;font-size:clamp(12px,3vw,14px);line-height:1;white-space:nowrap}
+.radiopill[data-state=live]{border-color:#1a8f3c;background:#e8f8ee;box-shadow:0 0 0 2px rgba(26,143,60,.25)}
+.radiopill[data-state=connecting],.radiopill[data-state=buffering],.radiopill[data-state=reconnecting]{border-color:#d4a400;background:#fff6d6;animation:shpulse 1s infinite}
+.radiopill[data-state=offline]{border-color:#c8102e}
+.radiopill[data-state=nostream]{opacity:.7}
+.frontstatus{flex-wrap:nowrap;max-width:100%}
+.frontstatus .synchealth{min-width:0;flex:0 1 auto}
+.btn.radiotoggle{flex:1 1 100%;text-align:center}
+.btn.radiotoggle[data-state=live]{background:linear-gradient(#2ecc71,#1a8f3c);color:#fff;border:2px solid #fff}
+.btn.radiotoggle[data-state=connecting],.btn.radiotoggle[data-state=buffering]{background:#fff6d6;border:2px solid #d4a400}
+.btn.radiotoggle[data-state=reconnecting],.btn.radiotoggle[data-state=offline]{background:#ffe8cc;border:2px solid #e07000}
+.btn.radiotoggle.nostream{opacity:.75}
+#card.land .backactions .btn.radiotoggle{flex:1 1 40%}
+#radioAudio{display:none}
+/* Long offline sync label wraps instead of clipping now that the radio pill shares the row */
+.frontstatus .synchealth[data-state=offline]{white-space:normal;text-align:left}
+.frontstatus .synchealth[data-state=offline] .shtext{white-space:normal}
 </style>
 </head>
 <body data-theme="sweater" data-bingo="a">
@@ -441,6 +460,8 @@ a.btn.listenlive{text-decoration:none;display:inline-block;line-height:1.25}
     <label><input id="gFree" type="checkbox"> ⭐ Free center square</label>
     <label for="gCode">🔑 Organizer code (optional, keep it secret)</label><input id="gCode" type="text" autocomplete="off" maxlength="40" placeholder="e.g. rudolph42">
     <div style="display:flex;gap:8px;align-items:center;margin-top:4px"><span id="gCodeState" class="hint" style="flex:1"></span><button class="btn hidden" id="gCodeClear" type="button">✖ Remove code</button></div>
+    <label for="gStream">📻 Radio stream URL (optional, https://…/stream.mp3)</label><input id="gStream" type="url" inputmode="url" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="https://your-radio-host/stream.mp3">
+    <div class="hint" id="gStreamHint">If set, every card link carries this stream so the 📻 Radio button on the back of the card can play it right on the card.</div>
     <label for="gAdmin">🛡️ Admin card (optional — gets the “Skip to Finale” button)</label><select id="gAdmin"><option value="">None</option></select>
     <div class="hint">Pick at most one team to be the admin card. Only that team’s play link and test-mode link carry the secret admin token that unlocks the Skip to Finale button.</div>
     <div class="hint">Only needed to reset a card after it is locked in. Without a code, locked cards can never be reset. Only a scrambled fingerprint of the code goes into the card links.</div>
@@ -485,6 +506,7 @@ a.btn.listenlive{text-decoration:none;display:inline-block;line-height:1.25}
        <div id="lockBanner" class="lockbanner hidden"></div>
        <div class="frontstatus">
         <div id="syncHealth" class="synchealth hidden" role="status" aria-live="polite" data-state=""><span class="shdot" aria-hidden="true"></span><span class="shtext"></span></div>
+        <div id="radioPill" class="radiopill hidden" role="status" aria-live="polite" data-state="off" aria-label="Radio off" title="Radio off">🔇</div>
         <button class="btn infobtn" id="btnInfo" type="button" aria-controls="cardBack" aria-expanded="false">ℹ️ Info</button>
        </div>
        <div class="footer" id="cFooter">
@@ -507,7 +529,7 @@ a.btn.listenlive{text-decoration:none;display:inline-block;line-height:1.25}
         <div id="backRolePrimary" class="hint backhint">📱 This device handles Lock In.</div>
        </section>
        <section class="backsec backactions">
-        <a class="btn listenlive" id="btnListen" href="radio.html" target="_blank" rel="noopener">📻 Listen Live</a>
+        <button class="btn radiotoggle" id="btnRadioToggle" type="button" data-state="off" aria-pressed="false">🔇 Radio: Off — Tap to Listen</button>
         <button class="btn" id="btnMenu" type="button">🎨 Theme</button>
         <button class="btn" id="btnHelp" type="button">❓ Help / Rules</button>
         <button class="btn" id="btnBoard" type="button">↗️ Full leaderboard</button>
@@ -531,6 +553,8 @@ a.btn.listenlive{text-decoration:none;display:inline-block;line-height:1.25}
  </section>
 </div>
 <div id="toast" class="toast hidden"></div>
+<!-- Card radio playback only (never uses the microphone). Lives outside the flipping card so flips, marks, modals and lock-in never interrupt it. -->
+<audio id="radioAudio" preload="none" playsinline webkit-playsinline></audio>
 <div id="boardSyncFail" class="boardsync hidden">board sync failed</div>
 <script>/* Tiny QR Code generator (byte mode, ECC L/M/Q/H, versions 1-40). Based on the public algorithm by Project Nayuki (MIT). */
 var QR=(function(){
@@ -2193,7 +2217,7 @@ function openCard(c,verify,problems){stopCardSync();remotePrimary=null;remoteTri
  var gh='',its=cellItems();
  its.forEach(function(t,i){if(t===null){gh+='<div class="cell free marked" data-i="'+i+'"><div class="txt"><span class="em">⭐</span>FREE</div></div>'}else{var p=splitEmoji(t);gh+='<div class="cell" data-i="'+i+'"><div class="txt">'+(p.e?'<span class="em">'+esc(p.e)+'</span>':'')+'<span class="lbl" data-p="'+esc(p.t)+'" data-h="'+esc(softHyph(p.t))+'">'+esc(p.t)+'</span></div></div>'}});
  $('#grid').innerHTML=gh;
- resetCardFlip();render();layoutCard();setupFinaleForCard();renderSyncHealth(typeof BingoBoard!=='undefined'&&BingoBoard.getSyncHealth?BingoBoard.getSyncHealth().state:'');if(!verifyMode){queueBoardReport();startCardSync();}
+ resetCardFlip();render();layoutCard();setupFinaleForCard();renderSyncHealth(typeof BingoBoard!=='undefined'&&BingoBoard.getSyncHealth?BingoBoard.getSyncHealth().state:'');refreshRadioUrl();if(!verifyMode){queueBoardReport();startCardSync();}
  if(!verifyMode&&!S.seenHelp&&!S.locked&&!S.qStart){S.seenHelp=true;save();setTimeout(showHelp,350)}
  if(!verifyMode&&!S.locked&&S.qStart)setTimeout(resumeTrivia,400);
 }
@@ -2484,10 +2508,10 @@ function fillAdminSelect(){var sel=$('#gAdmin');if(!sel)return;var want=G.adminT
 function openGen(){if(!showGenerator())return;G=Object.assign(genDefaults(),lsGet('xlb:gen',{}));setTheme(G.theme==='random'?'vacation':G.theme);
  var gs='',ts='<option value="random">🎲 Different theme per card</option>';Object.keys(GOALS).forEach(function(k){gs+='<option value="'+k+'">'+GOALS[k].name+' — '+GOALS[k].desc+'</option>'});THEME_KEYS.forEach(function(k){ts+='<option value="'+k+'">'+THEMES[k].name+'</option>'});
  $('#gGoal').innerHTML=gs;$('#gTheme').innerHTML=ts;
- if(/^Christmas Lights Bingo( \d{4})?$/.test(G.event||''))G.event=genDefaults().event;$('#gEvent').value=familyInput(G.event);$('#gTeams').value=G.teams;$('#gGoal').value=G.goal;$('#gTheme').value=G.theme;$('#gFree').checked=G.free;G.items=dropRetiredItems(G.items);$('#gItems').value=G.items;fillAdminSelect();if(!G.base)G.base=DEFAULT_BASE;$('#gBase').value=G.base;if(G.code){G.codeKey=orgKey(G.code);delete G.code;lsSet('xlb:gen',G)}$('#gCode').value='';codeUI();
+ if(/^Christmas Lights Bingo( \d{4})?$/.test(G.event||''))G.event=genDefaults().event;$('#gEvent').value=familyInput(G.event);$('#gTeams').value=G.teams;$('#gGoal').value=G.goal;$('#gTheme').value=G.theme;$('#gFree').checked=G.free;G.items=dropRetiredItems(G.items);$('#gItems').value=G.items;fillAdminSelect();if(!G.base)G.base=DEFAULT_BASE;$('#gBase').value=G.base;if($('#gStream'))$('#gStream').value=G.stream||'';if(G.code){G.codeKey=orgKey(G.code);delete G.code;lsSet('xlb:gen',G)}$('#gCode').value='';codeUI();
  $('#fileWarn').classList.toggle('hidden',location.protocol!=='file:');
  var ev=$('#gEvent');if(ev)ev.setAttribute('maxlength',String((typeof BingoBoard!=='undefined'&&BingoBoard.EVENT_INPUT_MAX)||60));var hint=$('#gTeamHint');if(hint)hint.textContent='Each name can be up to '+(((typeof BingoBoard!=='undefined'&&BingoBoard.TEAM_MAX)||40))+' characters so it fits on the card and the leaderboard.';itemCount();checkTeams();renderCards()}
-function readGen(){G.event=familyEvent($('#gEvent').value);G.teams=$('#gTeams').value;G.goal=$('#gGoal').value;G.theme=$('#gTheme').value;G.free=$('#gFree').checked;G.items=$('#gItems').value;G.base=$('#gBase').value.trim().split('#')[0];var cv=$('#gCode').value.trim();if(cv){G.codeKey=orgKey(cv);$('#gCode').value=''}delete G.code;codeUI();lsSet('xlb:gen',G)}
+function readGen(){G.event=familyEvent($('#gEvent').value);G.teams=$('#gTeams').value;G.goal=$('#gGoal').value;G.theme=$('#gTheme').value;G.free=$('#gFree').checked;G.items=$('#gItems').value;G.base=$('#gBase').value.trim().split('#')[0];if($('#gStream')){var gs=$('#gStream').value.trim();G.stream=gs&&radioNormalizeUrl(gs)?radioNormalizeUrl(gs):'';if(gs&&!G.stream)toast('📻 Radio stream URL must start with https:// — not added to card links')}var cv=$('#gCode').value.trim();if(cv){G.codeKey=orgKey(cv);$('#gCode').value=''}delete G.code;codeUI();lsSet('xlb:gen',G)}
 function codeUI(){var set=!!(G&&G.codeKey);$('#gCodeState').textContent=set?'✅ Code is set (stored only as a scrambled fingerprint). Type a new code to change it.':'No code set: locked cards can never be reset.';$('#gCode').placeholder=set?'•••• code set ••••':'e.g. rudolph42';$('#gCodeClear').classList.toggle('hidden',!set)}
 function itemList(){var seen={},out=[];$('#gItems').value.split('\n').forEach(function(l){l=l.trim();if(l&&!seen[l.toLowerCase()]){seen[l.toLowerCase()]=1;out.push(l)}});return out}
 var QR_SAFE_VERSION=22;// beyond this a phone-screen QR gets hard to scan
@@ -2557,13 +2581,14 @@ function renderCards(){var p=$('#cardsPanel');if(!G.cards||!G.cards.length){p.cl
  var h='',bad=0;G.cards.forEach(function(c,i){var qi=qrInfo(linkFor(c));if(!qi.ok)bad++;h+='<div class="cardrow"><div class="nm">'+esc(c.team)+'<small>Card '+esc(c.id)+' · '+esc(GOALS[c.goal].name)+' · '+esc(THEMES[c.theme].name)+(c.oh?' · 🔑':'')+(c.at?' · 🛡️ Admin card':'')+'</small>'+(qi.ok?'':'<small class="qrwarn">⚠️ Link is '+qi.len+' characters: '+(qi.tooLong?'too long for a QR code':'QR may not scan')+'. Use Share or Link.</small>')+'</div><button class="btn big" data-gact="share" data-i="'+i+'">📤 Share</button><button class="btn" data-gact="copy" data-i="'+i+'">📋 Link</button><button class="btn" data-gact="qr" data-i="'+i+'">🔳 QR</button><button class="btn" data-gact="open" data-i="'+i+'">▶️ Open</button><button class="btn testopen" data-gact="opentest" data-i="'+i+'">🧪 Open in test mode</button></div>'});
  $('#cardList').innerHTML=h;$('#qrWarnAll').classList.toggle('hidden',!bad);$('#qrWarnAll').textContent='⚠️ '+bad+' card link(s) are too long for a reliable QR code because of the custom item list. Share/Copy links still work; shorter items fix the QR.'}
 function adminTokOk(t){return /^[0-9a-f]{32}$/.test(String(t||''))}
-function linkFor(c){var u=cardUrl(c,G.base||DEFAULT_BASE);return (c&&adminTokOk(c.at))?u+'&at='+c.at:u}
+function radioLinkExtra(){var u=radioNormalizeUrl(G&&G.stream);return u?'&stream='+encodeURIComponent(u):''}
+function linkFor(c){var u=cardUrl(c,G.base||DEFAULT_BASE);return ((c&&adminTokOk(c.at))?u+'&at='+c.at:u)+radioLinkExtra()}
 function inviteText(c){return '🎄 Your '+c.event+' card for '+c.team+'! Goal: '+GOALS[c.goal].name+'. Tap to open (one card per car, keep this link):'}
 function genAction(a,i){var c=G.cards[i];
  if(a==='share')shareOrCopy({title:c.event+' – '+c.team,text:inviteText(c),url:linkFor(c)});
  else if(a==='copy')copyText(linkFor(c)).then(function(ok){toast(ok?'📋 Link copied for '+c.team:'Copy failed')});
- else if(a==='open')location.hash=cardFrag(c,c.wt)+(adminTokOk(c.at)?'&at='+c.at:'');
- else if(a==='opentest')location.hash=cardFrag(c,c.wtTest)+'&qtest=1'+(adminTokOk(c.atTest)?'&at='+c.atTest:'');
+ else if(a==='open')location.hash=cardFrag(c,c.wt)+(adminTokOk(c.at)?'&at='+c.at:'')+radioLinkExtra();
+ else if(a==='opentest')location.hash=cardFrag(c,c.wtTest)+'&qtest=1'+(adminTokOk(c.atTest)?'&at='+c.atTest:'')+radioLinkExtra();
  else if(a==='qr'){var u=linkFor(c),svg;var qi=qrInfo(u);try{svg=QR.svg(u,{ecl:u.length>900?0:1})+(qi.ok?'':'<p class="qrwarn">⚠️ This QR is very dense ('+qi.len+' characters) and may not scan. Use Share instead.</p>')}catch(e){svg='<p class="qrwarn">⚠️ Link too long for a QR code ('+u.length+' characters). Use Share instead.</p>'}
   modal('<h2 style="font-size:28px">'+esc(c.team)+'</h2><p class="hint">Scan with the phone camera to open this card</p><div class="qrbox">'+svg+'</div><div class="row"><button class="btn big" data-act="close">Done</button></div>',function(a,m){m.remove()}).dataset.soft=1}}
 async function shareAll(){var t='🎄 '+G.event+' cards (one per car, each family taps their own link):\n\n'+G.cards.map(function(c){return c.team+':\n'+linkFor(c)}).join('\n\n');
@@ -2772,6 +2797,136 @@ function initFlipCard(){
   resetCardFlip();
 }
 
+
+// =============== Card radio: inline live stream on the flip card (mechanics from radio.html) ===============
+var RADIO_LS_KEY='clbRadioStreamUrl';
+var RADIO_BACKOFF=[1000,2000,4000,8000,10000]; // then stays at 10s
+var RADIO_WATCHDOG_MS=5000, RADIO_CONNECT_TIMEOUT_MS=15000;
+var radio={url:'',wanted:false,live:false,attempt:0,reconnects:0,retry:null,watchdog:null,connectT:null,src:'',state:'off',wired:false,resumeNeeded:false};
+function radioNormalizeUrl(raw){var s=String(raw||'').trim();if(!s)return '';try{var u=new URL(s);if(u.protocol==='https:'||u.protocol==='http:')return u.href}catch(e){}return ''}
+function radioParamFrom(str,sep){var out='';String(str||'').split(sep).forEach(function(p){if(p.indexOf('stream=')===0){try{out=decodeURIComponent(p.slice(7).replace(/\+/g,'%20'))}catch(e){out=p.slice(7)}}});return out}
+function resolveRadioUrl(){
+  var q='',hsh='';
+  try{q=new URLSearchParams(location.search).get('stream')||''}catch(e){}
+  hsh=radioParamFrom(location.hash.slice(1),'&');
+  var fromLink=radioNormalizeUrl(q)||radioNormalizeUrl(hsh);
+  if(fromLink){try{localStorage.setItem(RADIO_LS_KEY,fromLink)}catch(e){}return fromLink}
+  var saved='';try{saved=localStorage.getItem(RADIO_LS_KEY)||''}catch(e){}
+  saved=radioNormalizeUrl(saved);if(saved)return saved;
+  try{if(typeof BOARD_CONFIG!=='undefined'&&BOARD_CONFIG&&BOARD_CONFIG.radioStreamUrl)return radioNormalizeUrl(BOARD_CONFIG.radioStreamUrl)}catch(e){}
+  return '';
+}
+function radioAudio(){return document.getElementById('radioAudio')}
+function radioCacheBust(url){var sep=url.indexOf('?')===-1?'?':(url.slice(-1)==='?'||url.slice(-1)==='&'?'':'&');return url+sep+'t='+Date.now()}
+function radioClearTimers(){clearTimeout(radio.retry);radio.retry=null;clearTimeout(radio.watchdog);radio.watchdog=null;clearTimeout(radio.connectT);radio.connectT=null}
+function radioIsCurrent(){var a=radioAudio();return !!a&&a.getAttribute('src')===radio.src&&!!radio.src}
+function radioSetState(s){radio.state=s;renderRadio()}
+function radioMediaState(s){if('mediaSession' in navigator){try{navigator.mediaSession.playbackState=s}catch(e){}}}
+var RADIO_ART='data:image/svg+xml;charset=utf-8,'+encodeURIComponent('<svg xmlns="http://www.w3.org/2000/svg" width="512" height="512" viewBox="0 0 512 512"><rect width="512" height="512" rx="64" fill="#0f3d22"/><circle cx="256" cy="270" r="170" fill="#14532d"/><polygon points="256,90 350,250 162,250" fill="#1f8a4c"/><polygon points="256,160 380,340 132,340" fill="#27a85e"/><polygon points="256,230 410,430 102,430" fill="#2ecc71"/><rect x="232" y="420" width="48" height="50" fill="#7a4a1e"/><polygon points="256,40 268,68 298,70 275,89 283,118 256,102 229,118 237,89 214,70 244,68" fill="#f5c542"/></svg>');
+function setupRadioMediaSession(){
+  if(!('mediaSession' in navigator))return;
+  try{navigator.mediaSession.metadata=new MediaMetadata({title:'Christmas Lights Bingo Radio',artist:'DJ Santa & The Elf King',album:'Christmas Lights Bingo',artwork:[{src:RADIO_ART,sizes:'512x512',type:'image/svg+xml'}]})}catch(e){}
+  var handlers={play:function(){radioStart()},pause:function(){radioStop()},stop:function(){radioStop()}};
+  Object.keys(handlers).forEach(function(k){try{navigator.mediaSession.setActionHandler(k,handlers[k])}catch(e){}});
+}
+function radioConnect(bust){
+  var a=radioAudio();if(!a)return;
+  radioClearTimers();
+  if(!radio.wanted||!radio.url)return;
+  if(navigator.onLine===false){
+    radioSetState('offline');
+    radio.retry=setTimeout(function(){radio.retry=null;radioScheduleReconnect('offline-retry')},10000);
+    return;
+  }
+  radioSetState(bust&&radio.reconnects>0?'reconnecting':'connecting');
+  radio.src=bust?radioCacheBust(radio.url):radio.url;
+  try{a.pause()}catch(e){}
+  a.src=radio.src;
+  a.load();
+  var p=a.play();
+  if(p&&p.catch){p.catch(function(err){
+    if(!radio.wanted)return;
+    if(err&&err.name==='NotAllowedError'){radio.wanted=false;radio.resumeNeeded=true;radioClearTimers();radioSetState('off');radioMediaState('paused');toast('📻 Tap Radio on the back of the card to resume')}
+  })}
+  radio.connectT=setTimeout(function(){radio.connectT=null;if(radio.wanted&&!radio.live)radioScheduleReconnect('connect timeout')},RADIO_CONNECT_TIMEOUT_MS);
+}
+function radioScheduleReconnect(reason){
+  if(!radio.wanted)return;
+  radioClearTimers();
+  radio.live=false;
+  radioSetState(navigator.onLine===false?'offline':'reconnecting');
+  var delay=RADIO_BACKOFF[Math.min(radio.attempt,RADIO_BACKOFF.length-1)];
+  radio.attempt++;
+  radio.retry=setTimeout(function(){radio.retry=null;if(!radio.wanted)return;radio.reconnects++;radioConnect(true)},delay);
+}
+// Must be called synchronously from a user gesture (tap) so iOS Safari unlocks audio.
+function radioStart(){
+  if(!radio.url){radio.url=resolveRadioUrl()}
+  if(!radio.url){renderRadio();toast('🔇 No radio stream is configured for this card');return}
+  if(radio.wanted&&(radio.live||radio.retry||radio.connectT))return;
+  radio.wanted=true;radio.resumeNeeded=false;radio.attempt=0;
+  setupRadioMediaSession();
+  radioMediaState('playing');
+  radioConnect(radio.reconnects>0||!!(radioAudio()&&radioAudio().getAttribute('src')));
+}
+function radioStop(){
+  var a=radioAudio();
+  radio.wanted=false;radio.live=false;radio.resumeNeeded=false;
+  radioClearTimers();
+  if(a){try{a.pause()}catch(e){}a.removeAttribute('src');try{a.load()}catch(e){}}
+  radio.src='';
+  radioMediaState('paused');
+  radioSetState('off');
+}
+function radioToggle(){if(radio.wanted)radioStop();else radioStart()}
+function wireRadioAudio(){
+  var a=radioAudio();if(!a||radio.wired)return;radio.wired=true;
+  a.addEventListener('playing',function(){if(!radio.wanted||!radioIsCurrent())return;radioClearTimers();radio.live=true;radio.attempt=0;radioSetState('live');radioMediaState('playing')});
+  a.addEventListener('waiting',function(){if(!radio.wanted||!radioIsCurrent())return;if(radio.live)radioSetState('buffering');clearTimeout(radio.watchdog);
+    radio.watchdog=setTimeout(function(){radio.watchdog=null;if(radio.wanted&&(a.readyState<3||!radio.live))radioScheduleReconnect('buffering > 5s')},RADIO_WATCHDOG_MS)});
+  ['canplay','canplaythrough'].forEach(function(ev){a.addEventListener(ev,function(){if(radio.live)clearTimeout(radio.watchdog)})});
+  a.addEventListener('stalled',function(){if(!radio.wanted||!radioIsCurrent())return;if(radio.live)radioSetState('buffering');clearTimeout(radio.watchdog);
+    radio.watchdog=setTimeout(function(){radio.watchdog=null;if(radio.wanted&&a.readyState<3)radioScheduleReconnect('stalled > 5s');else if(radio.wanted&&!radio.live)radioScheduleReconnect('stalled')},RADIO_WATCHDOG_MS)});
+  a.addEventListener('error',function(){if(!radio.wanted||!radioIsCurrent())return;radioScheduleReconnect('error')});
+  a.addEventListener('ended',function(){if(!radio.wanted||!radioIsCurrent())return;radioScheduleReconnect('ended')});
+  a.addEventListener('progress',function(){if(radio.watchdog&&a.readyState>=3&&!a.paused){clearTimeout(radio.watchdog);radio.watchdog=null}});
+  window.addEventListener('offline',function(){if(radio.wanted){radio.live=false;radioSetState('offline')}});
+  window.addEventListener('online',function(){if(!radio.wanted)return;if(radio.live&&a.readyState>=3&&!a.paused)return;radioClearTimers();radio.attempt=0;radio.reconnects++;radioConnect(true)});
+  document.addEventListener('visibilitychange',function(){if(document.visibilityState==='visible'&&radio.wanted&&!radio.live&&!radio.retry&&!radio.connectT&&a.paused)radioScheduleReconnect('visible & not live')});
+}
+var RADIO_PILL={off:['🔇','Radio off'],nostream:['🔇','No radio stream configured'],connecting:['📻…','Radio connecting'],live:['🔊','Radio live'],buffering:['🔊…','Radio buffering'],reconnecting:['🔊…','Radio reconnecting'],offline:['🔇','Radio offline — will reconnect']};
+var RADIO_BTN={off:'🔇 Radio: Off — Tap to Listen',nostream:'🔇 No stream configured',connecting:'⏳ Radio: Connecting…',live:'🔊 Radio: Live — Tap to Mute/Stop',buffering:'🔊 Radio: Buffering… — Tap to Stop',reconnecting:'🟠 Radio: Reconnecting… — Tap to Stop',offline:'🔴 Radio: Offline — Tap to Stop'};
+function renderRadio(){
+  var pill=$('#radioPill'),btn=$('#btnRadioToggle');
+  var s=radio.url?radio.state:'nostream';
+  if(!radio.url&&radio.state!=='off')s=radio.state;
+  var hidePill=!C||verifyMode;
+  if(pill){
+    pill.classList.toggle('hidden',hidePill);
+    if(pill.getAttribute('data-state')!==s)pill.setAttribute('data-state',s);
+    var pp=RADIO_PILL[s]||RADIO_PILL.off;
+    if(pill.textContent!==pp[0])pill.textContent=pp[0];
+    pill.setAttribute('aria-label',pp[1]);pill.title=pp[1];
+  }
+  if(btn){
+    if(btn.getAttribute('data-state')!==s)btn.setAttribute('data-state',s);
+    var t=RADIO_BTN[s]||RADIO_BTN.off;
+    if(btn.textContent!==t)btn.textContent=t;
+    btn.setAttribute('aria-pressed',radio.wanted?'true':'false');
+    btn.classList.toggle('nostream',s==='nostream');
+    btn.disabled=s==='nostream';
+  }
+}
+function refreshRadioUrl(){var u=resolveRadioUrl();if(u!==radio.url&&!radio.wanted){radio.url=u}else if(u&&!radio.url){radio.url=u}renderRadio()}
+function initRadio(){
+  wireRadioAudio();
+  radio.url=resolveRadioUrl();
+  var btn=$('#btnRadioToggle');
+  if(btn)btn.addEventListener('click',function(e){e.preventDefault();radioToggle()});
+  window.addEventListener('hashchange',function(){setTimeout(refreshRadioUrl,0)});
+  renderRadio();
+}
+
 // =============== ROUTER ===============
 function show(id){document.querySelectorAll('.screen').forEach(function(s){s.classList.toggle('on',s.id===id)})}
 function route(){var h=location.hash.slice(1),params={};h.split('&').forEach(function(p){var k=p.indexOf('=');if(k>0)params[p.slice(0,k)]=p.slice(k+1)});
@@ -2782,7 +2937,7 @@ function route(){var h=location.hash.slice(1),params={};h.split('&').forEach(fun
   if(params.w){var ww=params.w.split('.');v={m:ww[0],ts:ww[1]};if(params.ws!==sig('w|'+params.c+'|'+params.w))probs.push('The marks or lock-in time were edited.');
    var ts=+ww[1];if(!(ts>0)||(c.ct&&ts<c.ct-300000)||ts>Date.now()+300000)probs.push('The lock-in time is impossible for this card.')}
   openCard(c,v,probs);commit.wasWin=!!goalResult();return}catch(e){console.error(e);alert('Sorry, this bingo card link looks broken or incomplete. Ask the organizer to resend it.')}}
- adminTok='';stopCardSync();C=null;resetCardFlip();renderSyncHealth('');renderFinaleButton();try{if(typeof BingoBoard!=='undefined'&&BingoBoard.setActiveCard)BingoBoard.setActiveCard(null)}catch(e){}document.body.classList.remove('test-mode');var tb=$('#testBanner');if(tb){tb.classList.add('hidden');tb.textContent=''}openGen()}
+ adminTok='';stopCardSync();C=null;resetCardFlip();renderSyncHealth('');renderFinaleButton();renderRadio();try{if(typeof BingoBoard!=='undefined'&&BingoBoard.setActiveCard)BingoBoard.setActiveCard(null)}catch(e){}document.body.classList.remove('test-mode');var tb=$('#testBanner');if(tb){tb.classList.add('hidden');tb.textContent=''}openGen()}
 function iconize(){try{var cv=document.createElement('canvas');cv.width=cv.height=180;var x=cv.getContext('2d');var g=x.createLinearGradient(0,0,0,180);g.addColorStop(0,'#d4142a');g.addColorStop(1,'#7d0b14');x.fillStyle=g;x.fillRect(0,0,180,180);x.font='110px serif';x.textAlign='center';x.textBaseline='middle';x.fillText('🎄',90,96);
  var l=document.createElement('link');l.rel='apple-touch-icon';l.href=cv.toDataURL();document.head.appendChild(l);var l2=document.createElement('link');l2.rel='icon';l2.href=l.href;document.head.appendChild(l2)}catch(e){}}
 // wire up
@@ -2815,7 +2970,7 @@ document.addEventListener('DOMContentLoaded',function(){
  document.addEventListener('gesturestart',function(e){e.preventDefault()});
  addEventListener('pagehide',function(){if(qPromptOpen&&S&&S.qStart&&!S.locked){save()}});
  addEventListener('visibilitychange',function(){if(document.visibilityState==='hidden'&&qPromptOpen&&S&&S.qStart&&!S.locked)save()});
- iconize();initSyncHealth();initFlipCard();if($('#btnFinale'))$('#btnFinale').addEventListener('click',skipFinalePrompt);route();
+ iconize();initSyncHealth();initFlipCard();initRadio();if($('#btnFinale'))$('#btnFinale').addEventListener('click',skipFinalePrompt);route();
  if(document.fonts&&document.fonts.ready)document.fonts.ready.then(layoutCard);
 });
 window.__bingo={get state(){return S},get card(){return C},layoutCard:layoutCard,setTheme:setTheme,GOALS:GOALS,encodeCard:encodeCard,decodeCard:decodeCard,cardFrag:cardFrag,linkFor:linkFor,sig:sig,hmacHex:hmacHex,smsHref:smsHref,orgHash:orgHash,orgKey:orgKey,qrInfo:qrInfo,DEFAULT_ITEMS:DEFAULT_ITEMS,
@@ -2832,7 +2987,7 @@ window.__bingo={get state(){return S},get card(){return C},layoutCard:layoutCard
   return {n:bank.length,test:qTestMode(),attempt:k,start:C&&C.q,idx:idx,wrapped:k>=n,label:lab}},
  get qIndex(){return C&&C.q},qTestMode:qTestMode,stateKey:function(){return C?stateKey():''},get qAttempt(){return S&&S.qAttempt},get qLeft(){return qLeft()},
  startTrivia:startTrivia,forceTimeout:function(){if(S){S.qStart=Date.now()-Q_SECS*1000-50;save()}clearQTimer();document.querySelectorAll('.modal').forEach(function(x){x.remove()});promptOpen=false;qPromptOpen=false;failTrivia('time')},
- simulateClose:function(){if(S){S.qClosed=true;save()}sessionQ(false)},CHEERS:CHEERS,cheerLine:cheerLine,cheerIndex:cheerIndex,cheerFill:cheerFill,cardBanner:cardBanner,familyEvent:familyEvent,familyInput:familyInput,certText:certText,shareText:shareText,fmtShortTime:fmtShortTime,fmtLocal:fmtLocal,fmtUtc:fmtUtc,cheerTime:cheerTime,adminPw:function(){return !!adminPw()},defaultBase:defaultBase,verifyUrl:verifyUrl,certCanvas:certCanvas,claimFooter:claimFooter,copyCertImage:copyCertImage,sendCertToGroup:sendCertToGroup,queueBoardReport:queueBoardReport,boardWriteKey:boardWriteKey,openLeaderboard:openLeaderboard,squaresNeeded:function(g,m){return (typeof BingoBoard!=='undefined')?BingoBoard.squaresNeeded(g,m):null},checkTeams:checkTeams,trimTeams:trimTeams,teamLines:teamLines,generate:generate,lockAdmin:function(){setAdminPw('')},isPrimaryDevice:isPrimaryDevice,setCardFlipped:setCardFlipped,isCardFlipped:function(){return cardFlipped},WORD_ITEMS:WORD_ITEMS,WORD_CAP:WORD_CAP,isWordItem:isWordItem,pickBalanced:pickBalanced,LEGACY_DEFAULT_ITEMS:LEGACY_DEFAULT_ITEMS,adminTok:function(){return adminTok},getRemotePrimary:function(){return remotePrimary},refreshCardState:function(){return cardSyncSub?cardSyncSub.refresh():Promise.resolve()},applyRemoteState:applyRemoteState};
+ simulateClose:function(){if(S){S.qClosed=true;save()}sessionQ(false)},CHEERS:CHEERS,cheerLine:cheerLine,cheerIndex:cheerIndex,cheerFill:cheerFill,cardBanner:cardBanner,familyEvent:familyEvent,familyInput:familyInput,certText:certText,shareText:shareText,fmtShortTime:fmtShortTime,fmtLocal:fmtLocal,fmtUtc:fmtUtc,cheerTime:cheerTime,adminPw:function(){return !!adminPw()},defaultBase:defaultBase,verifyUrl:verifyUrl,certCanvas:certCanvas,claimFooter:claimFooter,copyCertImage:copyCertImage,sendCertToGroup:sendCertToGroup,queueBoardReport:queueBoardReport,boardWriteKey:boardWriteKey,openLeaderboard:openLeaderboard,squaresNeeded:function(g,m){return (typeof BingoBoard!=='undefined')?BingoBoard.squaresNeeded(g,m):null},checkTeams:checkTeams,trimTeams:trimTeams,teamLines:teamLines,generate:generate,lockAdmin:function(){setAdminPw('')},isPrimaryDevice:isPrimaryDevice,radioState:function(){var a=radioAudio();return {url:radio.url,wanted:radio.wanted,live:radio.live,state:radio.state,attempt:radio.attempt,reconnects:radio.reconnects,paused:a?a.paused:null,src:a?(a.getAttribute('src')||''):''}},setCardFlipped:setCardFlipped,isCardFlipped:function(){return cardFlipped},WORD_ITEMS:WORD_ITEMS,WORD_CAP:WORD_CAP,isWordItem:isWordItem,pickBalanced:pickBalanced,LEGACY_DEFAULT_ITEMS:LEGACY_DEFAULT_ITEMS,adminTok:function(){return adminTok},getRemotePrimary:function(){return remotePrimary},refreshCardState:function(){return cardSyncSub?cardSyncSub.refresh():Promise.resolve()},applyRemoteState:applyRemoteState};
 })();
 </script>
 </body>
