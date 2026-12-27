@@ -54,17 +54,19 @@
   }
   setTheme(theme);
   function esc(s){return String(s).replace(/[&<>"']/g,function(c){return {'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]})}
+  var lbStatus=B.boardStatusInit();
   function flags(provider,err){
     var h='';
     if(test)h+='<div class="board-flag test">🧪 TEST BOARD — dummy cards only; not the official event board</div>';
     if(provider==='demo')h+='<div class="board-flag demo">🎭 DEMO MODE — this board is simulated on this device until a live database is connected</div>';
-    else if(!err)h+='<div class="board-flag live">🔴 LIVE</div>';
-    if(err)h+='<div class="board-flag offline">⏸️ Could not reach the database — showing the last view if we have one</div>';
+    h+=B.boardStatusHtml(lbStatus);
+    if(err&&lbStatus.lastSuccessAt)h+='<div class="board-flag note">⏸️ Could not reach the database — showing the last view if we have one</div>';
     $('#lbFlags').innerHTML=h;
   }
   function render(rows,provider,err){
     flags(provider,err);
     var box=$('#lbList');
+    if(err&&lbStatus.lastSuccessAt&&currentRows.length)rows=currentRows;
     if(!rows||!rows.length){
       box.innerHTML='<div class="board-empty">'+(err?'The board is temporarily unavailable.':'No teams have reported yet. Marks on a card show up here within a minute.')+'</div>';
       return;
@@ -151,8 +153,9 @@
     }
   });
   var lastLoad=0;
-  function stamp(err){lastLoad=Date.now();var u=$('#lbUpdated');if(u)u.textContent='Scores refresh once a minute'+(err?'.':' (last updated '+B.fmtClock(lastLoad,false)+').')}
-  var sub=B.subscribe(ev,test,function(rows,provider,err){render(rows,provider,err);stamp(err)});
+  function stamp(err){lastLoad=Date.now();var u=$('#lbUpdated');if(u)u.textContent='Scores refresh once a minute.'}
+  (function(){var fl=$('#lbFlags');if(fl)fl.innerHTML=(test?'<div class="board-flag test">🧪 TEST BOARD — dummy cards only; not the official event board</div>':'')+B.boardStatusHtml(lbStatus)})();
+  var sub=B.subscribe(ev,test,function(rows,provider,err){B.boardStatusNote(lbStatus,!err);render(rows,provider,err);stamp(err)});
   $('#lbRefresh').addEventListener('click',function(){sub.refresh()});
   document.addEventListener('visibilitychange',function(){if(document.visibilityState==='visible'&&Date.now()-lastLoad>5000)sub.refresh()});
   $('#lbTheme').addEventListener('click',function(){

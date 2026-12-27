@@ -675,10 +675,10 @@ ok('leaderboard has no link or button to the generator/setup page',await p.evalu
 ok('leaderboard polls every 60 seconds (no 2.5-second timer)',await p.evaluate(()=>window.BingoBoard.POLL_MS===60000&&window.__intervals.includes(60000)&&!window.__intervals.includes(2500)),JSON.stringify(await p.evaluate(()=>window.__intervals)));
 ok('leaderboard loaded immediately on open',await p.locator('.lb-row').count()>=4);
 ok('leaderboard footer says it refreshes once a minute',/refresh once a minute/i.test(await p.locator('.board-foot').innerText()),await p.locator('.board-foot').innerText());
-const stampBefore=await p.locator('#lbUpdated').innerText();
+await p.evaluate(()=>{window.__lbPolls=0;const sub0=window.BingoBoard.subscribe;window.BingoBoard.listBoardCalls=(window.BingoBoard.listBoardCalls||0);});await p.evaluate(()=>{const f=window.fetch;window.__lbFetches=0;window.fetch=function(){window.__lbFetches++;return f.apply(this,arguments)};const ls=Storage.prototype.getItem;window.__lbReads=0;Storage.prototype.getItem=function(k){if(/demo|board/i.test(k))window.__lbReads++;return ls.apply(this,arguments)}});
 await p.waitForTimeout(1100);
 await p.locator('#lbRefresh').tap();await p.waitForTimeout(400);
-ok('Refresh button reloads the board right away',/last updated \d{2}:\d{2}:\d{2}/.test(await p.locator('#lbUpdated').innerText())&&(await p.locator('#lbUpdated').innerText())!==stampBefore,stampBefore+' -> '+await p.locator('#lbUpdated').innerText());
+ok('Refresh button reloads the board right away',(await p.evaluate(()=>window.__lbReads+window.__lbFetches))>=1&&/Board Live: updated just now/.test(await p.locator('#lbFlags').innerText()),'reads '+await p.evaluate(()=>window.__lbReads+window.__lbFetches)+' pill '+await p.locator('#lbFlags').innerText());
 await p.screenshot({path:SS+'47-leaderboard-no-generator-link.png'});
 await ctx.close();
 
@@ -1047,7 +1047,8 @@ for(const [n,w,h] of headerVps){
   await p.evaluate(()=>window.dispatchEvent(new Event('offline')));
   await p.waitForTimeout(200);
   const off=await p.evaluate(()=>{const h=document.querySelector('#syncHealth');return {state:h.dataset.state,text:h.textContent}});
-  ok('M3 health: offline shows Offline and notes marks stay saved locally',off.state==='offline'&&/Offline/.test(off.text)&&/saved/i.test(off.text),JSON.stringify(off));
+  const offTitle=await p.locator('#syncHealth').getAttribute('title');
+  ok('M3 health: offline shows Card Offline and notes marks stay saved locally (tooltip)',off.state==='offline'&&/Card Offline/.test(off.text)&&/saved/i.test(offTitle||''),JSON.stringify({off,offTitle}));
   await ctx.setOffline(false);
   await p.evaluate(()=>window.dispatchEvent(new Event('online')));
   await p.waitForTimeout(800);
@@ -1460,7 +1461,7 @@ for(const [n,w,h] of headerVps){
   let ai=await audioInfo(p);
   ok('RADIO: <audio id=radioAudio> is mounted once at the top level, outside the card / flip DOM',ai.count===1&&ai.outsideCard,JSON.stringify(ai));
   ok('RADIO: ?stream= query param configures the stream',ai.st.url===STREAM,JSON.stringify(ai.st));
-  ok('RADIO front: pill shows 🔇 when radio is off',ai.pill.visible&&ai.pill.text==='🔇'&&ai.pill.state==='off'&&/off/i.test(ai.pill.label)&&ai.paused,JSON.stringify(ai.pill));
+  ok('RADIO front: pill shows 🔇 when radio is off',ai.pill.visible&&/🔇/.test(ai.pill.text)&&/Radio Off/.test(ai.pill.text)&&ai.pill.state==='off'&&/off/i.test(ai.pill.label)&&ai.paused,JSON.stringify(ai.pill));
   let hc=await headerCheck(p);
   ok('RADIO front 390x844: sync pill + radio pill + Info do not overlap, clip or get covered',hc.problems.length===0,JSON.stringify(hc));
   await p.screenshot({path:SS+'radio-390x844-front-off.png'});
@@ -1468,21 +1469,22 @@ for(const [n,w,h] of headerVps){
 
   await p.locator('#btnInfo').tap();await p.waitForTimeout(900);
   ai=await audioInfo(p);
-  ok('RADIO back: toggle shows "🔇 Radio: Off — Tap to Listen" when off',/Radio: Off/.test(ai.btn.text)&&/Tap to Listen/.test(ai.btn.text)&&ai.btn.state==='off'&&ai.btn.pressed==='false',JSON.stringify(ai.btn));
+  ok('RADIO back: toggle shows "🔇 Radio: Off — Tap to Listen" when off',/Radio Off/.test(ai.btn.text)&&/Tap to Listen/.test(ai.btn.text)&&ai.btn.state==='off'&&ai.btn.pressed==='false',JSON.stringify(ai.btn));
   await p.screenshot({path:SS+'radio-390x844-back-off.png'});
   await p.locator('#btnRadioToggle').tap();
   const connecting=await p.evaluate(()=>({btn:document.querySelector('#btnRadioToggle').dataset.state,pill:document.querySelector('#radioPill').dataset.state}));
   await p.waitForFunction(()=>window.__bingo.radioState().state==='live',null,{timeout:8000}).catch(()=>{});
   ai=await audioInfo(p);
-  ok('RADIO back: tapping the toggle starts playback (connecting → live)',['connecting','live'].includes(connecting.btn)&&ai.st.state==='live'&&!ai.paused&&ai.btn.state==='live'&&/Radio: Live/.test(ai.btn.text)&&/Tap to Mute\/Stop/.test(ai.btn.text)&&ai.btn.pressed==='true',JSON.stringify({connecting,btn:ai.btn,st:ai.st}));
+  ok('RADIO back: tapping the toggle starts playback (connecting → live)',['connecting','live'].includes(connecting.btn)&&ai.st.state==='live'&&!ai.paused&&ai.btn.state==='live'&&/Radio Playing/.test(ai.btn.text)&&/Tap to Stop/.test(ai.btn.text)&&ai.btn.pressed==='true',JSON.stringify({connecting,btn:ai.btn,st:ai.st}));
   await p.screenshot({path:SS+'radio-390x844-back-live.png'});
   require('fs').copyFileSync(SS+'radio-390x844-back-live.png','/workspace/m3-layout/radio-390x844-back-live.png');
 
   // continuity: flip back to front
+  await p.waitForTimeout(600);
   const t0=(await audioInfo(p)).t;
   await p.locator('#btnBackToCard').tap();await p.waitForTimeout(1000);
   ai=await audioInfo(p);
-  ok('RADIO front: pill shows 🔊 while live',ai.pill.text==='🔊'&&ai.pill.state==='live'&&/live/i.test(ai.pill.label),JSON.stringify(ai.pill));
+  ok('RADIO front: pill shows 🔊 while live',/🔊/.test(ai.pill.text)&&/Radio Playing/.test(ai.pill.text)&&ai.pill.state==='live'&&/Radio Playing/.test(ai.pill.label),JSON.stringify(ai.pill));
   await p.waitForTimeout(700);
   const ai2=await audioInfo(p);
   ok('RADIO continuity: audio keeps playing across back → front flip (same element, not paused, time advancing)',!ai.paused&&ai.sameNode&&ai2.t>t0&&ai.st.wanted,JSON.stringify({t0,tAfterFlip:ai.t,tLater:ai2.t,paused:ai.paused}));
@@ -1518,10 +1520,10 @@ for(const [n,w,h] of headerVps){
   await p.locator('#btnRadioToggle').scrollIntoViewIfNeeded();
   await p.locator('#btnRadioToggle').tap();await p.waitForTimeout(400);
   ai=await audioInfo(p);
-  ok('RADIO: toggling off on the back face stops playback and drops the stream',ai.paused&&ai.src===''&&!ai.st.wanted&&ai.btn.state==='off'&&/Radio: Off/.test(ai.btn.text),JSON.stringify(ai));
+  ok('RADIO: toggling off on the back face stops playback and drops the stream',ai.paused&&ai.src===''&&!ai.st.wanted&&ai.btn.state==='off'&&/Radio Off/.test(ai.btn.text),JSON.stringify(ai));
   await p.locator('#btnBackToCard').tap();await p.waitForTimeout(900);
   ai=await audioInfo(p);
-  ok('RADIO front: pill returns to 🔇 after stopping',ai.pill.text==='🔇'&&ai.pill.state==='off'&&ai.paused,JSON.stringify(ai.pill));
+  ok('RADIO front: pill returns to 🔇 after stopping',/🔇/.test(ai.pill.text)&&/Radio Off/.test(ai.pill.text)&&ai.pill.state==='off'&&ai.paused,JSON.stringify(ai.pill));
   await ctx.close();
 
   // hash param stream
@@ -1543,7 +1545,7 @@ for(const [n,w,h] of headerVps){
   await p.goto(cardLink);await p.waitForTimeout(800);await dismissHelp(p);
   await p.locator('#btnInfo').tap();await p.waitForTimeout(900);
   ai=await audioInfo(p);
-  ok('RADIO back: clean "No stream configured" state when no stream URL is available',ai.st.url===''&&/No stream configured/.test(ai.btn.text)&&ai.btn.disabled&&ai.pill.state==='nostream',JSON.stringify({btn:ai.btn,pill:ai.pill,st:ai.st}));
+  ok('RADIO back: clean "No stream configured" state when no stream URL is available',ai.st.url===''&&/no stream configured/.test(ai.btn.text)&&ai.btn.disabled&&ai.pill.state==='nostream',JSON.stringify({btn:ai.btn,pill:ai.pill,st:ai.st}));
   await p.screenshot({path:SS+'radio-390x844-back-nostream.png'});
   await p.locator('#btnRadioToggle').tap({force:true}).catch(()=>{});await p.waitForTimeout(300);
   ai=await audioInfo(p);
@@ -1591,6 +1593,174 @@ for(const [n,w,h] of headerVps){
   ok('RADIO front 390x844 (sync offline, long label): pills + Info still clean',h3.problems.length===0,JSON.stringify(h3));
   await p.screenshot({path:SS+'radio-390x844-front-offline.png'});
   await ctx.close();
+}
+
+
+// ===================== Unified status pills (colors, dots, verbiage, board refresh age) =====================
+{
+  const CIRCLES=/[\u{1F7E2}\u{1F7E1}\u{1F7E0}\u{1F534}]/u;
+  const PAL={green:'rgb(22, 163, 74)',amber:'rgb(245, 158, 11)',red:'rgb(220, 38, 38)',gray:'rgb(156, 163, 175)'};
+  const pillInfo=(p,sel,dotSel)=>p.evaluate(([sel,dotSel])=>{const e=document.querySelector(sel);if(!e)return null;const d=e.querySelector(dotSel);
+    return {text:e.textContent.replace(/\s+/g,' ').trim(),tone:e.dataset.tone||e.dataset.state||'',dot:d?getComputedStyle(d).backgroundColor:null,dots:e.querySelectorAll(dotSel).length,visible:!!e.offsetParent,border:getComputedStyle(e).borderTopColor}},[sel,dotSel]);
+  const noCircles=(x)=>!!x&&!CIRCLES.test(x.text);
+  let ctx,p;
+
+  // unit-level verbiage of the shared board status helper
+  ({ctx,p}=await mk(390,844));
+  await p.goto(BASE);await p.waitForTimeout(300);
+  const hv=await p.evaluate(()=>{const B=window.BingoBoard,t0=1000000;const out={};
+    let st=B.boardStatusInit();out.init=B.boardStatusView(st,t0).text;
+    B.boardStatusNote(st,false,t0);out.f1=B.boardStatusView(st,t0).text;
+    B.boardStatusNote(st,false,t0);out.f2=B.boardStatusView(st,t0).text;
+    st=B.boardStatusInit();B.boardStatusNote(st,true,t0);out.ok=B.boardStatusView(st,t0+1000);
+    B.boardStatusNote(st,false,t0+60000);out.r1=B.boardStatusView(st,t0+60000);
+    B.boardStatusNote(st,false,t0+120000);out.r2=B.boardStatusView(st,t0+120000);
+    B.boardStatusNote(st,false,t0+180000);out.r3=B.boardStatusView(st,t0+180000);
+    B.boardStatusNote(st,true,t0+240000);out.back=B.boardStatusView(st,t0+240000);
+    out.html=B.boardStatusHtml(st,t0+240000);return out});
+  ok('STATUS board helper: before first success Connecting… → Retrying… → Offline',hv.init==='Board Connecting…'&&hv.f1==='Board Retrying…'&&hv.f2==='Board Offline',JSON.stringify(hv));
+  ok('STATUS board helper: healthy "Board Live: updated just now" (green)',hv.ok.text==='Board Live: updated just now'&&hv.ok.tone==='ok',JSON.stringify(hv.ok));
+  ok('STATUS board helper: 1 failure "Board Retrying: updated 1m ago" (amber)',hv.r1.text==='Board Retrying: updated 1m ago'&&hv.r1.tone==='progress',JSON.stringify(hv.r1));
+  ok('STATUS board helper: 2+ failures "Board Offline: updated 2m ago / 3m ago" (red)',hv.r2.text==='Board Offline: updated 2m ago'&&hv.r2.tone==='bad'&&hv.r3.text==='Board Offline: updated 3m ago',JSON.stringify([hv.r2,hv.r3]));
+  ok('STATUS board helper: success after failures returns to Live just now',hv.back.text==='Board Live: updated just now'&&hv.back.tone==='ok',JSON.stringify(hv.back));
+  ok('STATUS board helper: pill markup uses one CSS dot and no circle emojis',(hv.html.match(/sfdot/g)||[]).length===1&&!CIRCLES.test(hv.html),hv.html);
+  await ctx.close();
+
+  // card sync pills + radio pill on the card (demo)
+  ({ctx,p}=await mk(390,844));
+  await p.goto(links[1]);await p.waitForTimeout(900);await dismissHelp(p);
+  let s1=await pillInfo(p,'#syncHealth','.shdot');
+  let r1=await pillInfo(p,'#radioPill','.rpdot');
+  ok('STATUS front sync pill: "Card Live" with a single green CSS dot and no circle emoji',s1.text==='Card Live'&&s1.dot===PAL.green&&s1.dots===1&&noCircles(s1),JSON.stringify(s1));
+  ok('STATUS front radio pill: dot + 🔇 "Radio Off" (neutral gray), no circle emoji',/🔇/.test(r1.text)&&/Radio Off/.test(r1.text)&&r1.dots===1&&r1.dot===PAL.gray&&noCircles(r1),JSON.stringify(r1));
+  await ctx.setOffline(true);await p.evaluate(()=>window.dispatchEvent(new Event('offline')));await p.waitForTimeout(300);
+  s1=await pillInfo(p,'#syncHealth','.shdot');
+  ok('STATUS front sync pill offline: concise "Card Offline" with red dot, full note kept in tooltip',s1.text==='Card Offline'&&s1.dot===PAL.red&&/saved on this phone/.test(await p.locator('#syncHealth').getAttribute('title'))&&noCircles(s1),JSON.stringify(s1));
+  await ctx.setOffline(false);await p.evaluate(()=>window.dispatchEvent(new Event('online')));await p.waitForTimeout(800);
+  await p.locator('#btnInfo').tap();await p.waitForTimeout(1000);
+  const s2=await pillInfo(p,'#backSyncHealth','.shdot');
+  const rb=await pillInfo(p,'#btnRadioToggle',null);
+  const rbDot=await p.evaluate(()=>getComputedStyle(document.querySelector('#btnRadioToggle'),'::before').backgroundColor);
+  ok('STATUS back sync pill: "Card Live" with a single green CSS dot and no circle emoji',s2.text==='Card Live'&&s2.dot===PAL.green&&s2.dots===1&&noCircles(s2),JSON.stringify(s2));
+  ok('STATUS back radio toggle: "🔇 Radio Off" wording, no circle emoji',/🔇 Radio Off/.test(rb.text)&&noCircles(rb),JSON.stringify({rb,rbDot}));
+  const emb=await pillInfo(p,'#embLbFlags .board-flag.status','.sfdot');
+  ok('STATUS embedded leaderboard pill: "Board Live: updated just now" green dot, no circle emoji, no 🔴 LIVE',emb&&emb.text==='Board Live: updated just now'&&emb.dot===PAL.green&&emb.dots===1&&noCircles(emb)&&!(await p.evaluate(()=>document.body.textContent.includes('\u{1F534} LIVE'))),JSON.stringify(emb));
+  ok('STATUS embedded leaderboard: duplicate "Updated HH:MM" timestamp removed from hint line',!/Updated \d/.test(await p.locator('#embLbUpdated').textContent()));
+  const anyCircle=await p.evaluate(()=>[...document.querySelectorAll('.synchealth,.radiopill,.radiotoggle,.board-flag')].filter(e=>/[\u{1F7E2}\u{1F7E1}\u{1F7E0}\u{1F534}]/u.test(e.textContent)).map(e=>e.id||e.className));
+  ok('STATUS card: no status pill anywhere contains a circle emoji',anyCircle.length===0,JSON.stringify(anyCircle));
+  await ctx.close();
+
+  // standalone leaderboard
+  ({ctx,p}=await mk(390,844));
+  await p.goto(BASE.replace(/index\.html$/,'leaderboard.html'));await p.waitForTimeout(1200);
+  const lb=await pillInfo(p,'#lbFlags .board-flag.status','.sfdot');
+  ok('STATUS standalone leaderboard pill: "Board Live: updated just now" green dot, no circle emoji',lb&&lb.text==='Board Live: updated just now'&&lb.dot===PAL.green&&lb.dots===1&&noCircles(lb),JSON.stringify(lb));
+  ok('STATUS standalone leaderboard: no 🔴 LIVE and footer has no duplicate last-updated timestamp',!(await p.evaluate(()=>document.body.textContent.includes('\u{1F534} LIVE')))&&!/last updated/i.test(await p.locator('.board-foot').innerText()));
+  await ctx.close();
+
+  // poll failure sequence on standalone + embedded, using the mock backend and a short poll interval
+  const sm=await createBoardMock();
+  const mkM=async()=>{const c=await b.newContext({viewport:{width:390,height:844},deviceScaleFactor:2,isMobile:true,hasTouch:true});
+    await c.addInitScript((murl)=>{let cfg;Object.defineProperty(window,'BOARD_CONFIG',{configurable:true,enumerable:true,get(){return cfg},set(v){cfg=Object.assign({},v||{},{provider:'supabase',supabaseUrl:'',supabaseAnonKey:'local',mockUrl:murl})}})},sm.url);
+    await c.addInitScript(AUTO_UNLOCK,'demo');return {ctx:c,p:await c.newPage()}};
+  const seq=async(label,flagSel,refresh,openLeaderboardView)=>{
+    const m=await mkM();const pg=m.p;
+    let failing=false;
+    await m.ctx.route('**/rest/v1/board?*',route=>failing?route.abort('failed'):route.continue());
+    await openLeaderboardView(pg);
+    await pg.waitForTimeout(1200);
+    const read=async()=>pillInfo(pg,flagSel+' .board-flag.status','.sfdot');
+    const a=await read();
+    failing=true;await refresh(pg);await pg.waitForTimeout(900);
+    const b1=await read();
+    const rowsAfter1=await pg.locator(flagSel.replace('#lbFlags','#lbList').replace('#embLbFlags','#embLbList')+' .lb-row').count();
+    const t1=b1&&b1.text;
+    await pg.waitForTimeout(2500);
+    const b1later=(await read()).text;
+    await pg.waitForTimeout(121000); // two 60 s poll ticks after the last success: the age steps to 2m
+    await refresh(pg);await pg.waitForTimeout(900);
+    const b2=await read();
+    failing=false;await refresh(pg);await pg.waitForTimeout(900);
+    const c=await read();
+    ok('STATUS '+label+': healthy → "Board Live: updated just now" (green dot)',a&&a.text==='Board Live: updated just now'&&a.dot===PAL.green,JSON.stringify(a));
+    ok('STATUS '+label+': 1st failed poll → "Board Retrying: updated 1m ago" (amber dot)',b1&&b1.text==='Board Retrying: updated 1m ago'&&b1.dot===PAL.amber,JSON.stringify(b1));
+    ok('STATUS '+label+': last good view stays visible after a failed poll',rowsAfter1>0,String(rowsAfter1));
+    ok('STATUS '+label+': no 1-second counter (text unchanged 2.5s after the failed poll)',b1later===t1,t1+' -> '+b1later);
+    ok('STATUS '+label+': 2nd failed poll → "Board Offline: updated 2m ago" (red dot)',b2&&b2.text==='Board Offline: updated 2m ago'&&b2.dot===PAL.red,JSON.stringify(b2));
+    ok('STATUS '+label+': next successful poll → back to "Board Live: updated just now" (green)',c&&c.text==='Board Live: updated just now'&&c.dot===PAL.green,JSON.stringify(c));
+    await m.ctx.close();
+  };
+  // seed mock with a registered card via generator
+  {
+    const g=await mkM();await g.p.goto(BASE);await g.p.waitForTimeout(400);
+    await g.p.fill('#gEvent','2026 Status Pill');await g.p.fill('#gTeams','Pill Alpha\nPill Beta');await g.p.tap('#gGen');
+    await g.p.waitForSelector('#cardsPanel:not(.hidden)',{timeout:5000});
+    var pillCards=await g.p.evaluate(()=>JSON.parse(localStorage.getItem('xlb:gen')).cards.map(c=>({url:window.__bingo.cardFrag(c,c.wtTest),event:c.event})));
+    await g.ctx.close();
+  }
+  const evName=pillCards[0].event;
+  await seq('standalone leaderboard','#lbFlags',pg=>pg.locator('#lbRefresh').tap(),async pg=>{await pg.goto(BASE.replace(/index.html$/,'leaderboard.html')+'?event='+encodeURIComponent(evName)+'&test=1')});
+  await seq('embedded card-back leaderboard','#embLbFlags',pg=>pg.evaluate(()=>window.__bingo.refreshEmbeddedLeaderboard()),async pg=>{await pg.goto(BASE+'?syncMs=150#'+pillCards[0].url+'&qtest=1');await pg.waitForTimeout(800);await dismissHelp(pg);await pg.locator('#btnInfo').tap();await pg.waitForTimeout(1000)});
+  // never-loaded failures
+  {
+    const m=await mkM();await m.ctx.route('**/rest/v1/board?*',route=>route.abort('failed'));
+    await m.p.goto(BASE.replace(/index.html$/,'leaderboard.html')+'?event='+encodeURIComponent(evName)+'&test=1');await m.p.waitForTimeout(1200);
+    const f1=await pillInfo(m.p,'#lbFlags .board-flag.status','.sfdot');
+    await m.p.locator('#lbRefresh').tap();await m.p.waitForTimeout(900);
+    const f2=await pillInfo(m.p,'#lbFlags .board-flag.status','.sfdot');
+    ok('STATUS standalone leaderboard: failure before any success → "Board Retrying…" amber, then "Board Offline" red',f1&&f1.text==='Board Retrying…'&&f1.dot===PAL.amber&&f2&&f2.text==='Board Offline'&&f2.dot===PAL.red,JSON.stringify([f1,f2]));
+    await m.ctx.close();
+  }
+  if(sm.close)await sm.close();
+
+  // radio states with a stream: connecting/playing colors and labels
+  {
+    const rate=8000,n=rate*90,buf=Buffer.alloc(44+n*2);buf.write('RIFF',0);buf.writeUInt32LE(36+n*2,4);buf.write('WAVE',8);buf.write('fmt ',12);buf.writeUInt32LE(16,16);buf.writeUInt16LE(1,20);buf.writeUInt16LE(1,22);buf.writeUInt32LE(rate,24);buf.writeUInt32LE(rate*2,28);buf.writeUInt16LE(2,32);buf.writeUInt16LE(16,34);buf.write('data',36);buf.writeUInt32LE(n*2,40);
+    ({ctx,p}=await mk(390,844));
+    await ctx.route('**/__status_stream.wav*',route=>route.fulfill({status:200,contentType:'audio/wav',body:buf}));
+    await p.goto(links[1]+'&stream='+encodeURIComponent('http://localhost:8765/__status_stream.wav'));await p.waitForTimeout(900);await dismissHelp(p);
+    await p.locator('#btnInfo').tap();await p.waitForTimeout(900);
+    await p.locator('#btnRadioToggle').tap();
+    await p.waitForFunction(()=>window.__bingo.radioState().state==='live',null,{timeout:8000}).catch(()=>{});
+    const rlive=await pillInfo(p,'#radioPill','.rpdot');
+    const tlive=await p.locator('#btnRadioToggle').textContent();
+    ok('STATUS radio playing: front pill "🔊 Radio Playing" with green dot, back toggle "🔊 Radio Playing — Tap to Stop"',/🔊/.test(rlive.text)&&/Radio Playing/.test(rlive.text)&&rlive.dot===PAL.green&&/🔊 Radio Playing — Tap to Stop/.test(tlive)&&noCircles(rlive),JSON.stringify({rlive,tlive}));
+    await p.locator('#btnRadioToggle').tap();await p.waitForTimeout(300);
+    await ctx.close();
+    ({ctx,p}=await mk(390,844));
+    await ctx.route('**/__status_missing.wav*',route=>route.fulfill({status:404,contentType:'text/plain',body:'nope'}));
+    await p.goto(links[1]+'&stream='+encodeURIComponent('http://localhost:8765/__status_missing.wav'));await p.waitForTimeout(900);await dismissHelp(p);
+    await p.locator('#btnInfo').tap();await p.waitForTimeout(900);
+    await p.locator('#btnRadioToggle').tap();
+    await p.waitForFunction(()=>window.__bingo.radioState().state==='reconnecting',null,{timeout:20000}).catch(()=>{});
+    const rre=await pillInfo(p,'#radioPill','.rpdot');
+    const tre=await p.locator('#btnRadioToggle').textContent();
+    ok('STATUS radio reconnecting: front pill "🔈 Radio Reconnecting…" amber dot, back toggle "🔈 Radio Reconnecting…"',/Radio Reconnecting…/.test(rre.text)&&rre.dot===PAL.amber&&/🔈 Radio Reconnecting…/.test(tre)&&noCircles(rre),JSON.stringify({rre,tre}));
+    await p.locator('#btnRadioToggle').tap();await p.waitForTimeout(300);
+    await ctx.close();
+  }
+
+  // header fit at 390x844 and 360x740 with the new pill text
+  for(const [w,h] of [[390,844],[360,740]]){
+    ({ctx,p}=await mk(w,h));
+    await p.goto(links[1]);await p.waitForTimeout(900);await dismissHelp(p);
+    for(const offline of [false,true]){
+      if(offline){await ctx.setOffline(true);await p.evaluate(()=>window.dispatchEvent(new Event('offline')));await p.waitForTimeout(300)}
+      const hc=await p.evaluate(()=>{const R=e=>{const r=e.getBoundingClientRect();return {l:r.left,t:r.top,r:r.right,b:r.bottom,w:r.width,h:r.height}};
+        const inter=(a,b)=>!(a.r<=b.l+0.5||b.r<=a.l+0.5||a.b<=b.t+0.5||b.b<=a.t+0.5);const probs=[];
+        const els=['#syncHealth','#radioPill','#btnInfo'].map(s=>[s,document.querySelector(s)]);
+        for(const [s,e] of els){const r=R(e);if(!e.offsetParent)probs.push(s+' hidden');if(r.l<0||r.r>innerWidth||r.t<0)probs.push(s+' offscreen');
+          if(e.scrollWidth>e.clientWidth+1)probs.push(s+' clipped');if(r.h>40)probs.push(s+' wrapped tall '+Math.round(r.h));
+          const hit=document.elementFromPoint(r.l+r.w/2,r.t+r.h/2);if(!(hit&&(hit===e||e.contains(hit))))probs.push(s+' covered');
+          const bd=R(document.querySelector('#board'));if(inter(r,{l:bd.l-8,t:bd.t-8,r:bd.r+8,b:bd.b+8}))probs.push(s+' hits board frame')}
+        for(let i=0;i<els.length;i++)for(let j=i+1;j<els.length;j++)if(inter(R(els[i][1]),R(els[j][1])))probs.push(els[i][0]+' overlaps '+els[j][0]);
+        const fs=document.querySelector('.frontstatus');if(fs.getBoundingClientRect().height>44)probs.push('header row wrapped');
+        return probs});
+      ok('STATUS header '+w+'x'+h+(offline?' (Card Offline)':'')+': Card sync pill + radio pill + Info fit on one row, no overlap/clipping',hc.length===0,JSON.stringify(hc));
+    }
+    await p.screenshot({path:SS+'status-'+w+'x'+h+'-front.png'});
+    await ctx.close();
+  }
 }
 
 await b.close();

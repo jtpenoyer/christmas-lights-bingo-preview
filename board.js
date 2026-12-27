@@ -1305,6 +1305,33 @@ function subscribeCardState(card,test,wt,onState,opts){
 /* Loads the board immediately, then every POLL_MS (60 s). The returned stop
    function also has .refresh() for a manual refresh / tab-focus refresh;
    a refresh restarts the 60 s timer so loads never bunch up. */
+
+/* Leaderboard status pill: steps only when a poll finishes (no 1-second timer).
+   Before any success: Connecting… -> 1 failure Retrying… -> 2+ failures Offline.
+   After a success: 0 failures "Live: updated just now", 1 "Retrying: updated Nm ago", 2+ "Offline: updated Nm ago". */
+function boardStatusInit(){return {lastSuccessAt:0,failCount:0,polls:0}}
+function boardStatusNote(st,ok,now){
+  st=st||boardStatusInit();st.polls++;
+  if(ok){st.failCount=0;st.lastSuccessAt=now||Date.now()}else{st.failCount++}
+  return st;
+}
+function boardStatusView(st,now){
+  st=st||boardStatusInit();now=now||Date.now();
+  if(!st.lastSuccessAt){
+    if(st.failCount===0)return {tone:'progress',text:'Board Connecting…'};
+    if(st.failCount===1)return {tone:'progress',text:'Board Retrying…'};
+    return {tone:'bad',text:'Board Offline'};
+  }
+  if(st.failCount===0)return {tone:'ok',text:'Board Live: updated just now'};
+  var mins=Math.max(1,Math.round((now-st.lastSuccessAt)/60000));
+  if(st.failCount===1)return {tone:'progress',text:'Board Retrying: updated '+mins+'m ago'};
+  return {tone:'bad',text:'Board Offline: updated '+mins+'m ago'};
+}
+function boardStatusHtml(st,now){
+  var v=boardStatusView(st,now),cls=v.tone==='ok'?'live':v.tone==='progress'?'progress':'offline';
+  return '<div class="board-flag status '+cls+'" data-tone="'+v.tone+'" role="status"><span class="sfdot" aria-hidden="true"></span><span class="sftext">'+v.text+'</span></div>';
+}
+
 function subscribe(event,test,onRows,opts){
   var stopped=false,timer=null,inflight=false,every=(opts&&+opts.intervalMs>0)?+opts.intervalMs:POLL_MS;
   function tick(){
@@ -1387,7 +1414,7 @@ var api={
   fetchEventControlStatus:fetchEventControlStatus,
   onCardState:onCardState,
   setActiveCard:setActiveCard,
-  subscribe:subscribe,
+  subscribe:subscribe,boardStatusInit:boardStatusInit,boardStatusNote:boardStatusNote,boardStatusView:boardStatusView,boardStatusHtml:boardStatusHtml,
   subscribeCardState:subscribeCardState,
   boardUrl:boardUrl,
   fmtClock:fmtClock,
