@@ -1677,7 +1677,9 @@ for(const [n,w,h] of headerVps){
     const t1=b1&&b1.text;
     await pg.waitForTimeout(2500);
     const b1later=(await read()).text;
-    await pg.waitForTimeout(121000); // two 60 s poll ticks after the last success: the age steps to 2m
+    // Simulate two 60 s poll ticks passing by shifting the page clock forward 121 s (no real-time sleep).
+    await pg.evaluate(()=>{if(!window.__realNow){window.__realNow=Date.now.bind(Date);window.__clockSkew=0;Date.now=()=>window.__realNow()+window.__clockSkew}window.__clockSkew+=121000});
+    await pg.waitForTimeout(2500);
     await refresh(pg);await pg.waitForTimeout(900);
     const b2=await read();
     failing=false;await refresh(pg);await pg.waitForTimeout(900);
@@ -1761,6 +1763,47 @@ for(const [n,w,h] of headerVps){
     await p.screenshot({path:SS+'status-'+w+'x'+h+'-front.png'});
     await ctx.close();
   }
+}
+
+
+// ===================== radio.html status pill (preview page; served from preview-m3 copy when not in this branch) =====================
+{
+  const fs=require('fs');
+  let radioUrl='http://localhost:8765/radio.html';
+  const localRadio=fs.existsSync('/workspace/christmas-bingo/radio.html');
+  if(!localRadio){fs.mkdirSync('/tmp/radio-status',{recursive:true});fs.writeFileSync('/tmp/radio-status/radio.html',require('child_process').execSync('git -C /workspace/christmas-bingo show preview-m3:radio.html'));}
+  const rate=8000,n=rate*120,buf=Buffer.alloc(44+n*2);buf.write('RIFF',0);buf.writeUInt32LE(36+n*2,4);buf.write('WAVE',8);buf.write('fmt ',12);buf.writeUInt32LE(16,16);buf.writeUInt16LE(1,20);buf.writeUInt16LE(1,22);buf.writeUInt32LE(rate,24);buf.writeUInt32LE(rate*2,28);buf.writeUInt16LE(2,32);buf.writeUInt16LE(16,34);buf.write('data',36);buf.writeUInt32LE(n*2,40);
+  const readStatus=pg=>pg.evaluate(()=>{const s=document.querySelector('#status');return {text:document.querySelector('#statusText').textContent,cls:s.className,dot:getComputedStyle(s.querySelector('.dot')).backgroundColor,dots:s.querySelectorAll('.dot').length}});
+  const open=async(stream,fail)=>{
+    const c=await b.newContext({viewport:{width:390,height:844},isMobile:true,hasTouch:true});
+    if(!localRadio)await c.route('**/radio.html*',route=>route.fulfill({status:200,contentType:'text/html',body:fs.readFileSync('/tmp/radio-status/radio.html')}));
+    await c.route('**/__radio_ok.wav*',route=>route.fulfill({status:200,contentType:'audio/wav',body:buf}));
+    await c.route('**/__radio_bad.wav*',route=>route.fulfill({status:404,contentType:'text/plain',body:'no'}));
+    const pg=await c.newPage();
+    await pg.goto(radioUrl+(stream?'?stream='+encodeURIComponent(stream):''));await pg.waitForTimeout(500);
+    return {c,pg};
+  };
+  let m=await open('');
+  let st=await readStatus(m.pg);
+  ok('STATUS radio.html: idle shows "🔇 Radio Off" with one neutral gray dot and no circle emoji',st.text==='🔇 Radio Off'&&st.dots===1&&st.dot==='rgb(156, 163, 175)'&&!/[\u{1F7E2}\u{1F7E1}\u{1F7E0}\u{1F534}]/u.test(st.text),JSON.stringify(st));
+  await m.c.close();
+  m=await open('http://localhost:8765/__radio_ok.wav');
+  await m.pg.locator('#playBtn').tap();
+  await m.pg.waitForFunction(()=>/Playing/.test(document.querySelector('#statusText').textContent),null,{timeout:8000}).catch(()=>{});
+  st=await readStatus(m.pg);
+  ok('STATUS radio.html: playing shows "🔊 Radio Playing" with green dot',st.text==='🔊 Radio Playing'&&/s-live/.test(st.cls)&&st.dot==='rgb(22, 163, 74)',JSON.stringify(st));
+  await m.pg.screenshot({path:SS+'status-radio-playing-390x844.png'});
+  await m.c.close();
+  m=await open('http://localhost:8765/__radio_bad.wav');
+  await m.pg.locator('#playBtn').tap();
+  await m.pg.waitForFunction(()=>/Reconnecting/.test(document.querySelector('#statusText').textContent),null,{timeout:20000}).catch(()=>{});
+  st=await readStatus(m.pg);
+  ok('STATUS radio.html: reconnecting shows "🔈 Radio Reconnecting…" with amber dot',st.text==='🔈 Radio Reconnecting…'&&st.dot==='rgb(245, 158, 11)',JSON.stringify(st));
+  await m.c.context?.close?.();
+  await m.c.setOffline(true);await m.pg.evaluate(()=>window.dispatchEvent(new Event('offline')));await m.pg.waitForTimeout(300);
+  st=await readStatus(m.pg);
+  ok('STATUS radio.html: offline shows "🔇 Radio Offline" with red dot',st.text==='🔇 Radio Offline'&&st.dot==='rgb(220, 38, 38)',JSON.stringify(st));
+  await m.c.close();
 }
 
 await b.close();
