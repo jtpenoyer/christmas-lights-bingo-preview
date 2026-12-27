@@ -1643,7 +1643,7 @@ for(const [n,w,h] of headerVps){
   const rbDot=await p.evaluate(()=>getComputedStyle(document.querySelector('#btnRadioToggle'),'::before').backgroundColor);
   ok('STATUS back sync pill: "Card Live" with a single green CSS dot and no circle emoji',s2.text==='Card Live'&&s2.dot===PAL.green&&s2.dots===1&&noCircles(s2),JSON.stringify(s2));
   ok('STATUS back radio toggle: "🔇 Radio Off" wording, no circle emoji',/🔇 Radio Off/.test(rb.text)&&noCircles(rb),JSON.stringify({rb,rbDot}));
-  const emb=await pillInfo(p,'#embLbFlags .board-flag.status','.sfdot');
+  const emb=await pillInfo(p,'#embLbFlags .board-flag.status-pill','.sfdot');
   ok('STATUS embedded leaderboard pill: "Board Live: updated just now" green dot, no circle emoji, no 🔴 LIVE',emb&&emb.text==='Board Live: updated just now'&&emb.dot===PAL.green&&emb.dots===1&&noCircles(emb)&&!(await p.evaluate(()=>document.body.textContent.includes('\u{1F534} LIVE'))),JSON.stringify(emb));
   ok('STATUS embedded leaderboard: duplicate "Updated HH:MM" timestamp removed from hint line',!/Updated \d/.test(await p.locator('#embLbUpdated').textContent()));
   const anyCircle=await p.evaluate(()=>[...document.querySelectorAll('.synchealth,.radiopill,.radiotoggle,.board-flag')].filter(e=>/[\u{1F7E2}\u{1F7E1}\u{1F7E0}\u{1F534}]/u.test(e.textContent)).map(e=>e.id||e.className));
@@ -1653,7 +1653,7 @@ for(const [n,w,h] of headerVps){
   // standalone leaderboard
   ({ctx,p}=await mk(390,844));
   await p.goto(BASE.replace(/index\.html$/,'leaderboard.html'));await p.waitForTimeout(1200);
-  const lb=await pillInfo(p,'#lbFlags .board-flag.status','.sfdot');
+  const lb=await pillInfo(p,'#lbFlags .board-flag.status-pill','.sfdot');
   ok('STATUS standalone leaderboard pill: "Board Live: updated just now" green dot, no circle emoji',lb&&lb.text==='Board Live: updated just now'&&lb.dot===PAL.green&&lb.dots===1&&noCircles(lb),JSON.stringify(lb));
   ok('STATUS standalone leaderboard: no 🔴 LIVE and footer has no duplicate last-updated timestamp',!(await p.evaluate(()=>document.body.textContent.includes('\u{1F534} LIVE')))&&!/last updated/i.test(await p.locator('.board-foot').innerText()));
   await ctx.close();
@@ -1669,7 +1669,7 @@ for(const [n,w,h] of headerVps){
     await m.ctx.route('**/rest/v1/board?*',route=>failing?route.abort('failed'):route.continue());
     await openLeaderboardView(pg);
     await pg.waitForTimeout(1200);
-    const read=async()=>pillInfo(pg,flagSel+' .board-flag.status','.sfdot');
+    const read=async()=>pillInfo(pg,flagSel+' .board-flag.status-pill','.sfdot');
     const a=await read();
     failing=true;await refresh(pg);await pg.waitForTimeout(900);
     const b1=await read();
@@ -1707,9 +1707,9 @@ for(const [n,w,h] of headerVps){
   {
     const m=await mkM();await m.ctx.route('**/rest/v1/board?*',route=>route.abort('failed'));
     await m.p.goto(BASE.replace(/index.html$/,'leaderboard.html')+'?event='+encodeURIComponent(evName)+'&test=1');await m.p.waitForTimeout(1200);
-    const f1=await pillInfo(m.p,'#lbFlags .board-flag.status','.sfdot');
+    const f1=await pillInfo(m.p,'#lbFlags .board-flag.status-pill','.sfdot');
     await m.p.locator('#lbRefresh').tap();await m.p.waitForTimeout(900);
-    const f2=await pillInfo(m.p,'#lbFlags .board-flag.status','.sfdot');
+    const f2=await pillInfo(m.p,'#lbFlags .board-flag.status-pill','.sfdot');
     ok('STATUS standalone leaderboard: failure before any success → "Board Retrying…" amber, then "Board Offline" red',f1&&f1.text==='Board Retrying…'&&f1.dot===PAL.amber&&f2&&f2.text==='Board Offline'&&f2.dot===PAL.red,JSON.stringify([f1,f2]));
     await m.ctx.close();
   }
@@ -1765,6 +1765,113 @@ for(const [n,w,h] of headerVps){
   }
 }
 
+
+// ===================== Status pill readability across every theme =====================
+{
+  const fs=require('fs');
+  const shotDir='/workspace/m3-layout/status/';
+  fs.mkdirSync(shotDir,{recursive:true});
+  const inspect=(pg,selectors)=>pg.evaluate((selectors)=>{
+    const parse=s=>{const m=String(s).match(/[\d.]+/g);if(!m)return [0,0,0,0];return [+m[0],+m[1],+m[2],m.length>3?+m[3]:1]};
+    const over=(f,b)=>{const a=f[3];return [0,1,2].map(i=>f[i]*a+b[i]*(1-a)).concat([1])};
+    const lum=c=>{const v=c.slice(0,3).map(x=>{x/=255;return x<=.04045?x/12.92:Math.pow((x+.055)/1.055,2.4)});return .2126*v[0]+.7152*v[1]+.0722*v[2]};
+    const themes=new Set();
+    const walk=rules=>{for(const r of rules){if(r.selectorText)for(const m of r.selectorText.matchAll(/\[data-theme\s*=\s*["']?([\w-]+)/g))themes.add(m[1]);if(r.cssRules)walk(r.cssRules)}};
+    for(const sh of document.styleSheets){try{walk(sh.cssRules)}catch(e){}}
+    const originalTheme=document.body.getAttribute('data-theme');
+    const B=window.BingoBoard;
+    const out={};
+    for(const th of themes){
+      document.body.setAttribute('data-theme',th);
+      const problems=[];let checked=0;
+      const check=(e,label)=>{
+        const cs=getComputedStyle(e);
+        checked++;
+        const chain=[];for(let n=e;n&&n.nodeType===1;n=n.parentElement)chain.unshift(n);
+        let bg=[255,255,255,1];for(const n of chain)bg=over(parse(getComputedStyle(n).backgroundColor),bg);
+        const textEl=e.querySelector('.sftext,.shtext,.rptext')||e;
+        const ts=getComputedStyle(textEl);
+        const fg=over(parse(ts.color),bg);
+        const l1=lum(fg),l2=lum(bg),contrast=(Math.max(l1,l2)+.05)/(Math.min(l1,l2)+.05);
+        const shadows=[e,...e.querySelectorAll('*')].map(n=>getComputedStyle(n).textShadow).filter(s=>s!=='none');
+        const bad=[];
+        if(shadows.length)bad.push('text-shadow '+shadows.join(' | '));
+        const pulsing=cs.animationName==='shpulse';
+        if(!pulsing&&cs.opacity!=='1')bad.push('opacity '+cs.opacity);
+        if(e.matches('.board-flag')&&cs.marginTop!=='0px')bad.push('margin-top '+cs.marginTop);
+        if(e.matches('.synchealth')&&cs.marginTop!==(e.closest('.frontstatus,.backsec')?'0px':'2px'))bad.push('margin-top '+cs.marginTop);
+        if(e.matches('.radiopill')&&cs.marginTop!=='0px')bad.push('margin-top '+cs.marginTop);
+        if(contrast<4.5)bad.push('contrast '+contrast.toFixed(2)+' ('+ts.color+' on rgb('+bg.slice(0,3).map(Math.round).join(',')+'))');
+        if(e.matches('.board-flag.status-pill')&&e.classList.contains('status'))bad.push('still has header .status class');
+        if(bad.length)problems.push(label+': '+bad.join(', '));
+      };
+      for(const sel of selectors){
+        const e=document.querySelector(sel);
+        if(!e){problems.push('missing '+sel);continue}
+        if(!e.getClientRects().length||getComputedStyle(e).visibility==='hidden')problems.push('not visible '+sel);
+        check(e,sel);
+        if(e.matches('.synchealth,.radiopill,.radiotoggle')){
+          const states=e.matches('.synchealth')?['live','syncing','reconnecting','offline']:['off','nostream','connecting','buffering','reconnecting','live','offline'];
+          for(const st of states){
+            const c=e.cloneNode(true);c.removeAttribute('id');c.dataset.state=st;
+            if(c.matches('.radiotoggle'))c.classList.toggle('nostream',st==='nostream');
+            e.parentElement.appendChild(c);check(c,sel+'['+st+']');c.remove();
+          }
+        }
+        if(e.matches('.board-flag.status-pill')){
+          const states=[{lastSuccessAt:Date.now(),failCount:0},{lastSuccessAt:Date.now()-60000,failCount:1},{lastSuccessAt:Date.now()-120000,failCount:2}];
+          for(const st of states){
+            const t=document.createElement('div');t.innerHTML=B.boardStatusHtml(st);
+            const c=t.firstElementChild;e.parentElement.appendChild(c);check(c,sel+'['+c.dataset.tone+']');c.remove();
+          }
+          for(const cls of ['demo','test','note']){
+            const c=document.createElement('div');c.className='board-flag '+cls;c.textContent='Board notice';
+            e.parentElement.appendChild(c);check(c,'.board-flag.'+cls);c.remove();
+          }
+        }
+      }
+      const header=document.querySelector('.status');
+      if(header&&['rudolph','vacation','meanone'].includes(th)&&getComputedStyle(header).textShadow==='none')problems.push('header .status lost its decorative shadow');
+      out[th]={checked,problems};
+    }
+    if(originalTheme===null)document.body.removeAttribute('data-theme');else document.body.setAttribute('data-theme',originalTheme);
+    return out;
+  },selectors);
+  const report=(label,res)=>{
+    const expected=['sweater','rudolph','vacation','wonderland','candy','meanone'];
+    ok('PILL THEMES '+label+': every defined theme is covered',expected.every(t=>res[t]),Object.keys(res).join(','));
+    for(const [th,v] of Object.entries(res))ok('PILL THEMES '+label+' ['+th+']: status pills have no text shadow, clean opacity/margins, and readable contrast',v.checked>0&&v.problems.length===0,v.problems.length?JSON.stringify(v.problems):v.checked+' checks');
+  };
+  const {ctx,p}=await mk(390,844);
+  await p.goto(links[1]);await p.waitForTimeout(900);await dismissHelp(p);
+  report('index.html front',await inspect(p,['#syncHealth','#radioPill']));
+  await p.locator('#btnInfo').tap();await p.waitForTimeout(1000);
+  await p.waitForFunction(()=>{const e=document.querySelector('#embLbFlags .board-flag.status-pill');return e&&/Board Live: updated just now/.test(e.textContent)},null,{timeout:5000}).catch(()=>{});
+  report('index.html back',await inspect(p,['#embLbFlags .board-flag.status-pill','#backSyncHealth','#btnRadioToggle']));
+  await ctx.close();
+
+  const l=await mk(390,844);
+  await l.p.goto(BASE.replace(/index\.html$/,'leaderboard.html'));await l.p.waitForTimeout(1200);
+  report('leaderboard.html',await inspect(l.p,['#lbFlags .board-flag.status-pill']));
+  await l.ctx.close();
+
+  // Exact 390x844 pixel screenshot of the Rudolph card back.
+  const sc=await b.newContext({viewport:{width:390,height:844},deviceScaleFactor:1,isMobile:true,hasTouch:true});
+  await sc.addInitScript(forceDemo);await sc.addInitScript(AUTO_UNLOCK,'demo');
+  const sp=await sc.newPage();
+  await sp.goto(links[1]);await sp.waitForTimeout(700);await dismissHelp(sp);
+  await sp.locator('#btnInfo').tap();await sp.waitForTimeout(1000);
+  await sp.evaluate(async()=>{
+    document.body.setAttribute('data-theme','rudolph');
+    if(window.__bingo.refreshEmbeddedLeaderboard)await window.__bingo.refreshEmbeddedLeaderboard();
+    document.querySelector('#backLbSec').scrollIntoView({block:'center'});
+  });
+  await sp.waitForFunction(()=>{const e=document.querySelector('#embLbFlags .board-flag.status-pill');return e&&e.textContent.trim()==='Board Live: updated just now'},null,{timeout:5000});
+  await sp.screenshot({path:shotDir+'pill-back-rudolph-390x844.png'});
+  const shot=fs.readFileSync(shotDir+'pill-back-rudolph-390x844.png');
+  ok('PILL THEMES screenshot: Rudolph card back captured at 390x844',shot.readUInt32BE(16)===390&&shot.readUInt32BE(20)===844);
+  await sc.close();
+}
 
 // ===================== radio.html status pill (preview page; served from preview-m3 copy when not in this branch) =====================
 {

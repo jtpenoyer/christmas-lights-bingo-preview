@@ -405,11 +405,11 @@ a.btn.listenlive{text-decoration:none;display:inline-block;line-height:1.25}
 .radiopill[data-state=connecting],.radiopill[data-state=buffering],.radiopill[data-state=reconnecting]{border-color:var(--status-amber);background:var(--status-amber-bg);animation:shpulse 1s infinite}
 .radiopill[data-state=offline]{border-color:var(--status-red);background:#fee2e2}
 .radiopill[data-state=off],.radiopill[data-state=nostream]{border-color:var(--status-off);background:#f3f4f6;color:#4b5563}
-.radiopill[data-state=nostream]{opacity:.7}
+
 .frontstatus{flex-wrap:nowrap;max-width:100%}
 .frontstatus .synchealth{min-width:0;flex:0 1 auto}
 .btn.radiotoggle{flex:1 1 100%;text-align:center}
-.btn.radiotoggle[data-state=live]{background:var(--status-green);color:#fff;border:2px solid #fff}
+.btn.radiotoggle[data-state=live]{background:#15803d;color:#fff;border:2px solid #fff}
 .btn.radiotoggle[data-state=connecting],.btn.radiotoggle[data-state=buffering],.btn.radiotoggle[data-state=reconnecting]{background:var(--status-amber-bg);color:var(--status-amber-ink);border:2px solid var(--status-amber)}
 .btn.radiotoggle[data-state=offline]{background:var(--status-red);color:#fff;border:2px solid #fff}
 .btn.radiotoggle.nostream{opacity:1;background:#f3f4f6;color:#4b5563;border:2px solid var(--status-off)}
@@ -426,14 +426,14 @@ a.btn.listenlive{text-decoration:none;display:inline-block;line-height:1.25}
 .board-flag.note{background:rgba(255,255,255,.85);color:#333;border-color:var(--status-amber);font-size:clamp(11px,2vw,14px)}
 
 /* Single CSS status dot on every status pill (no circle emojis in pill text) */
-.board-flag.status{display:inline-flex;align-items:center;gap:8px;background:rgba(255,255,255,.94);border:2px solid rgba(0,0,0,.18);border-style:solid;color:#222;padding:4px 12px}
+.board-flag.status-pill{display:inline-flex;align-items:center;gap:8px;background:rgba(255,255,255,.94);border:2px solid rgba(0,0,0,.18);border-style:solid;color:#222;padding:4px 12px}
 .board-flag .sfdot{width:11px;height:11px;border-radius:50%;background:var(--status-off,#9ca3af);flex:0 0 auto}
-.board-flag.status.live{border-color:var(--status-green,#16a34a);color:#14532d}
-.board-flag.status.live .sfdot{background:var(--status-green,#16a34a)}
-.board-flag.status.progress{border-color:var(--status-amber,#f59e0b);color:#78350f;background:#fffbeb}
-.board-flag.status.progress .sfdot{background:var(--status-amber,#f59e0b);animation:shpulse 1s infinite}
-.board-flag.status.offline{border-color:var(--status-red,#dc2626);color:#7f1d1d;background:#fef2f2}
-.board-flag.status.offline .sfdot{background:var(--status-red,#dc2626)}
+.board-flag.status-pill.live{border-color:var(--status-green,#16a34a);color:#14532d}
+.board-flag.status-pill.live .sfdot{background:var(--status-green,#16a34a)}
+.board-flag.status-pill.progress{border-color:var(--status-amber,#f59e0b);color:#78350f;background:#fffbeb}
+.board-flag.status-pill.progress .sfdot{background:var(--status-amber,#f59e0b);animation:shpulse 1s infinite}
+.board-flag.status-pill.offline{border-color:var(--status-red,#dc2626);color:#7f1d1d;background:#fef2f2}
+.board-flag.status-pill.offline .sfdot{background:var(--status-red,#dc2626)}
 .radiopill{gap:5px}
 .radiopill .rpdot{display:inline-block;width:9px;height:9px;border-radius:50%;flex:0 0 auto;background:var(--status-off)}
 .radiopill .rptext{font-size:clamp(11px,2.8vw,13px);white-space:nowrap}
@@ -449,6 +449,12 @@ a.btn.listenlive{text-decoration:none;display:inline-block;line-height:1.25}
 
 .frontstatus .synchealth{max-width:100%}
 #card.land .frontstatus .synchealth,#card.land .frontstatus .radiopill{max-width:100%}
+
+/* Status pills have their own light/solid backgrounds: never inherit decorative header text effects */
+html body[data-theme] :is(.board-flag,.synchealth,.radiopill,.radiotoggle,.rolebanner,.boardsync),
+html body[data-theme] :is(.board-flag,.synchealth,.radiopill,.radiotoggle,.rolebanner,.boardsync) *{text-shadow:none}
+html body[data-theme] .board-flag{opacity:1;margin-top:0}
+html body[data-theme] :is(.synchealth,.radiopill,.radiotoggle){opacity:1}
 </style>
 <style>/* Leaderboard page — festive, readable on a phone, bold on a TV */
 html,body{height:100%}
@@ -532,14 +538,14 @@ body.boardpage{margin:0;min-height:100%;display:flex;flex-direction:column}
 .board-flag.note{background:rgba(255,255,255,.85);color:#333;border-color:var(--status-amber,#f59e0b);font-size:clamp(11px,2vw,14px)}
 
 /* Single CSS status dot on every status pill (no circle emojis in pill text) */
-.board-flag.status{display:inline-flex;align-items:center;gap:8px;background:rgba(255,255,255,.94);border:2px solid rgba(0,0,0,.18);border-style:solid;color:#222;padding:4px 12px}
+.board-flag.status-pill{display:inline-flex;align-items:center;gap:8px;background:rgba(255,255,255,.94);border:2px solid rgba(0,0,0,.18);border-style:solid;color:#222;padding:4px 12px}
 .board-flag .sfdot{width:11px;height:11px;border-radius:50%;background:var(--status-off,#9ca3af);flex:0 0 auto}
-.board-flag.status.live{border-color:var(--status-green,#16a34a);color:#14532d}
-.board-flag.status.live .sfdot{background:var(--status-green,#16a34a)}
-.board-flag.status.progress{border-color:var(--status-amber,#f59e0b);color:#78350f;background:#fffbeb}
-.board-flag.status.progress .sfdot{background:var(--status-amber,#f59e0b);animation:shpulse 1s infinite}
-.board-flag.status.offline{border-color:var(--status-red,#dc2626);color:#7f1d1d;background:#fef2f2}
-.board-flag.status.offline .sfdot{background:var(--status-red,#dc2626)}
+.board-flag.status-pill.live{border-color:var(--status-green,#16a34a);color:#14532d}
+.board-flag.status-pill.live .sfdot{background:var(--status-green,#16a34a)}
+.board-flag.status-pill.progress{border-color:var(--status-amber,#f59e0b);color:#78350f;background:#fffbeb}
+.board-flag.status-pill.progress .sfdot{background:var(--status-amber,#f59e0b);animation:shpulse 1s infinite}
+.board-flag.status-pill.offline{border-color:var(--status-red,#dc2626);color:#7f1d1d;background:#fef2f2}
+.board-flag.status-pill.offline .sfdot{background:var(--status-red,#dc2626)}
 </style>
 </head>
 <body class="boardpage" data-theme="sweater" data-bingo="a">
@@ -1922,7 +1928,7 @@ function boardStatusView(st,now){
 }
 function boardStatusHtml(st,now){
   var v=boardStatusView(st,now),cls=v.tone==='ok'?'live':v.tone==='progress'?'progress':'offline';
-  return '<div class="board-flag status '+cls+'" data-tone="'+v.tone+'" role="status"><span class="sfdot" aria-hidden="true"></span><span class="sftext">'+v.text+'</span></div>';
+  return '<div class="board-flag status-pill '+cls+'" data-tone="'+v.tone+'" role="status"><span class="sfdot" aria-hidden="true"></span><span class="sftext">'+v.text+'</span></div>';
 }
 
 function subscribe(event,test,onRows,opts){
