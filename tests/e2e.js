@@ -8,6 +8,7 @@ const AND_UA='Mozilla/5.0 (Linux; Android 14; Pixel 7) AppleWebKit/537.36 (KHTML
 let VERIFY_URL_FOR_SHOT='';
 const runBoard=require('/workspace/christmas-bingo/tests/board.test.js');
 await runBoard((name,pass,err)=>ok('LB unit: '+name,pass,err));
+await require('/workspace/christmas-bingo/tests/packs.test.js')((name,pass,err)=>ok('Pack unit: '+name,pass,err));
 const createBoardMock=require('/workspace/christmas-bingo/tests/board-mock.js');
 const mock=await createBoardMock();
 const ev='2026 Penoyer Family Christmas Lights';
@@ -517,7 +518,7 @@ for(const [th,f] of [['sweater','30-theme-ugly-sweater-portrait.png'],['meanone'
 await p.waitForTimeout(2000);await p.screenshot({path:SS+'14-card-android-landscape-740x300.png'});await (async()=>{await ensureBack(p,'#btnMenu');await p.locator('#btnMenu').tap();await p.waitForTimeout(200);await p.screenshot({path:SS+'15-theme-picker.png'});await ctx.close()})();
 ({ctx,p}=await mk(390,844));await p.goto(links[3]);await p.waitForTimeout(900);await dismissHelp(p);for(const i of [2,6,11,18,22]){await p.locator(`#grid .cell[data-i="${i}"]`).tap();await p.waitForTimeout(480)}
 await p.waitForTimeout(1500);await p.screenshot({path:SS+'22-card-new-list.png'});
-ok('new default list has 68 items (Smores removed)',await p.evaluate(()=>window.__bingo.DEFAULT_ITEMS.length)===68);await ctx.close();
+ok('new default list has 65 items (Smores removed, regional items moved to add-on pack)',await p.evaluate(()=>window.__bingo.DEFAULT_ITEMS.length)===65);await ctx.close();
 
 // ================= announcement lines + new screenshots =================
 ({ctx,p}=await mk(390,844,{stubShare:true}));
@@ -994,7 +995,7 @@ for(const [n,w,h] of headerVps){
       legacyFirst:dec.items[0],legacySecond:dec.items[1],legacyOk:dec.items[0]===L[49]&&dec.items[1]===L[50],
       rtOk:re.items.join('|')===rt.join('|'),genItems:(document.querySelector('#gItems')||{}).value||''};
   });
-  ok('M3 balance: S\'mores removed from default list (68 items)',bal.len===68&&!bal.defaultHasSmores&&bal.legacyHasSmores,JSON.stringify({len:bal.len,d:bal.defaultHasSmores}));
+  ok('M3 balance: S\'mores removed from default list (65 items after moving regional items to add-on pack)',bal.len===65&&!bal.defaultHasSmores&&bal.legacyHasSmores,JSON.stringify({len:bal.len,d:bal.defaultHasSmores}));
   ok('M3 balance: word/phrase squares identified explicitly',['Merry Christmas','HOLY (the word)','JOY','PEACE','FAITH','HOPE','NOEL','BELIEVE'].every(w=>bal.words.some(x=>x.includes(w)))&&bal.words.length===8,JSON.stringify(bal.words));
   ok('M3 balance: generated cards never exceed 3 word/phrase squares and are complete',bal.maxWords<=3&&bal.badLen===0&&bal.sawSmores===0&&bal.cap===3,JSON.stringify({max:bal.maxWords,badLen:bal.badLen,smores:bal.sawSmores,hist:bal.hist}));
   ok('M3 balance: custom list without enough non-word items still fills the card (fallback)',bal.fbLen===24&&bal.fbWords>3,JSON.stringify({len:bal.fbLen,words:bal.fbWords}));
@@ -1913,7 +1914,70 @@ for(const [n,w,h] of headerVps){
   await m.c.close();
 }
 
+
+// ================= Phase 2: add-on Item Packs in the generator =================
+{
+  ({ctx,p}=await mk(390,844));
+  await p.goto(BASE);await p.waitForTimeout(500);
+  await p.evaluate(()=>{try{localStorage.removeItem('xlb:gen')}catch(e){}});
+  await p.goto(BASE);await p.waitForTimeout(500);
+  const base=await p.evaluate(()=>({items:document.querySelector('#gItems').value.split('\n').filter(Boolean),title:document.querySelector('#gen .gtitle').textContent,doc:document.title}));
+  ok('P2 addon: generator default list is the base pack (65 items, no regional team items)',base.items.length===65&&!base.items.some(x=>/Broncos|Bo Nix|CSU Ram/.test(x)),'n='+base.items.length);
+  ok('P2 pack: generator title and document title come from the christmas-lights-bingo pack',base.title==='🎄 Christmas Lights Bingo 🎄'&&base.doc==='Christmas Lights Bingo',JSON.stringify({t:base.title,d:base.doc}));
+  await p.fill('#gAddonSearch','80525');await p.waitForTimeout(200);
+  let rows=await p.evaluate(()=>[...document.querySelectorAll('#gAddonResults .addonrow')].map(r=>({id:r.dataset.addon,text:r.textContent})));
+  ok('P2 addon: ZIP 80525 finds the Colorado / Northern Colorado Local Teams pack with item count',rows.length===1&&rows[0].id==='co-noco-local-teams'&&/Colorado \/ Northern Colorado Local Teams/.test(rows[0].text)&&/7 items/.test(rows[0].text),JSON.stringify(rows));
+  await p.fill('#gAddonSearch','90210');await p.waitForTimeout(200);
+  rows=await p.evaluate(()=>[...document.querySelectorAll('#gAddonResults .addonrow')].map(r=>r.dataset.addon));
+  ok('P2 addon: non-matching ZIP 90210 shows no add-on packs',rows.length===0&&/No add-on item packs match/.test(await p.textContent('#gAddonResults')),JSON.stringify(rows));
+  await p.fill('#gAddonSearch','broncos');await p.waitForTimeout(200);
+  rows=await p.evaluate(()=>[...document.querySelectorAll('#gAddonResults .addonrow')].map(r=>r.dataset.addon));
+  ok('P2 addon: keyword broncos finds the Local Teams pack',rows.join()==='co-noco-local-teams',JSON.stringify(rows));
+  await p.screenshot({path:SS+'phase2-addon-search-390x844.png'});
+  await p.locator('#gAddonResults input[data-addon-toggle="co-noco-local-teams"]').check();
+  await p.waitForTimeout(200);
+  let items=await p.evaluate(()=>document.querySelector('#gItems').value.split('\n').filter(Boolean));
+  ok('P2 addon: toggling on bundles the 7 Local Teams items into the list (72 total)',items.length===72&&['Broncos Decor','Bo Nix','CSU Ram','CU Buffs','Avalanche','Nuggets','Rockies'].every(w=>items.some(x=>x.includes(w))),'n='+items.length);
+  await p.locator('#gAddonResults input[data-addon-toggle="co-noco-local-teams"]').uncheck();
+  await p.waitForTimeout(200);
+  items=await p.evaluate(()=>document.querySelector('#gItems').value.split('\n').filter(Boolean));
+  ok('P2 addon: toggling off removes the bundled items again',items.length===65&&!items.some(x=>/Broncos|Bo Nix|CSU Ram|CU Buffs/.test(x)),'n='+items.length);
+  await p.fill('#gAddonSearch','colorado');await p.waitForTimeout(200);
+  await p.locator('#gAddonResults input[data-addon-toggle="co-noco-local-teams"]').check();
+  await p.fill('#gTeams','P2 Alpha\nP2 Bravo\nP2 Charlie');
+  await p.dispatchEvent('#gTeams','input');
+  await p.click('#gGen');
+  await p.waitForSelector('#cardList .cardrow',{timeout:15000});
+  await p.waitForTimeout(500);
+  const links=await p.evaluate(()=>[...document.querySelectorAll('#cardList .cardrow')].length);
+  const opened=await p.evaluate(async()=>{
+    const B=window.__bingo;
+    // Open each generated card through its play link fragment and check signature + bundled items.
+    return null;
+  });
+  const frags=await p.evaluate(()=>{
+    const G=JSON.parse(localStorage.getItem('xlb:gen')||'{}');
+    return (G.cards||[]).map(c=>({frag:window.__bingo.cardFrag(c),items:c.items,addons:G.addons}));
+  });
+  ok('P2 addon: generated 3 cards with the Local Teams add-on bundled',links===3&&frags.length===3&&frags.every(f=>(f.addons||[]).includes('co-noco-local-teams')),JSON.stringify({links,n:frags.length,addons:frags[0]&&frags[0].addons}));
+  const usedAddon=frags.some(f=>f.items.some(x=>/Broncos|Bo Nix|CSU Ram|CU Buffs|Avalanche|Nuggets|Rockies/.test(x)));
+  ok('P2 addon: at least one generated card contains a bundled Local Teams item',usedAddon,JSON.stringify(frags.map(f=>f.items.filter(x=>/Broncos|Bo Nix|CSU Ram|CU Buffs|Avalanche|Nuggets|Rockies/.test(x)).length)));
+  ok('P2 addon: generated cards keep the word/phrase cap (<= 3)',await p.evaluate(fs=>fs.every(f=>f.items.filter(window.__bingo.isWordItem).length<=3),frags));
+  let clean=true,detail=[];
+  for(const f of frags){
+    await p.goto(BASE+'#'+f.frag);await p.waitForTimeout(600);
+    const st=await p.evaluate(()=>({hidden:document.querySelector('#tamperBanner').classList.contains('hidden'),txt:document.querySelector('#tamperBanner').textContent,card:!!document.querySelector('#card.on')}));
+    detail.push(st);
+    if(!st.hidden||!st.card)clean=false;
+  }
+  ok('P2 addon: generated cards open cleanly with valid signatures (no MODIFIED CARD)',clean,JSON.stringify(detail));
+  await p.screenshot({path:SS+'phase2-addon-card-390x844.png'});
+  await p.evaluate(()=>{try{localStorage.removeItem('xlb:gen')}catch(e){}});
+  await ctx.close();
+}
+
 await require('/workspace/christmas-bingo/tests/battery-e2e.js')({b,ok,BASE,createBoardMock});
+
 
 await b.close();
 })();

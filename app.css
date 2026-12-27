@@ -452,3 +452,15 @@ html body[data-theme] :is(.synchealth,.radiopill,.radiotoggle){opacity:1}
 
 /* Pause all decorative animations while the page is hidden */
 body.page-hidden,body.page-hidden *,body.page-hidden::before,body.page-hidden::after,body.page-hidden *::before,body.page-hidden *::after{animation-play-state:paused!important}
+
+/* Add-on Item Packs search + toggle (generator) */
+.addonbox{margin:4px 0 12px;padding:10px 12px;border:2px dashed var(--accent);border-radius:12px;background:rgba(255,255,255,.55)}
+.addonbox .addonhead{margin:0 0 4px;font-size:16px}
+.addonresults{display:flex;flex-direction:column;gap:6px;margin-top:8px}
+.addonrow{display:flex;align-items:center;gap:8px;padding:8px 10px;border-radius:10px;background:#fff;border:2px solid #ddd;cursor:pointer;font-weight:700}
+.addonrow.on{border-color:var(--accent);background:#eefaf0}
+.addonrow .addonmeta{flex:1;font-size:14px}
+.addonrow .addonmeta small{display:block;font-weight:600;opacity:.75}
+.addonempty{font-size:14px;font-weight:600;opacity:.8}
+
+body.pack-no-snow .snow{display:none!important}
