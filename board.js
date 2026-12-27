@@ -38,7 +38,7 @@ var WK_RE=WT_RE; /* alias: tests and older names */
 var ID_RE=/^[A-Za-z0-9]{1,16}$/;
 var DEVICE_RE=/^[A-Za-z0-9_-]{4,64}$/;
 var SYNC_PAYLOAD_MAX=12000;
-var CARD_POLL_MS=5000;
+var CARD_POLL_MS=10000;
 var DEVICE_ID_KEY='xlb:deviceId';
 var _memDeviceId=null;
 
@@ -1266,12 +1266,42 @@ function syncProgress(card,state,opts){
   }catch(e){}
 }
 
+function pollPageHidden(){return typeof document!=='undefined'&&!!document&&document.visibilityState==='hidden'}
+/* Polling lifecycle shared by card sync and both leaderboard views.
+   Hidden pages have no polling timer; becoming visible polls immediately. */
+function visibilityPoller(tick,every,onBusyResume){
+  var stopped=false,timer=null,paused=pollPageHidden();
+  var target=(typeof document!=='undefined'&&document&&typeof document.addEventListener==='function'&&typeof document.removeEventListener==='function')?document:
+    (typeof addEventListener==='function'&&root&&typeof root.addEventListener==='function'?root:null);
+  function clear(){if(timer!==null){clearInterval(timer);timer=null}}
+  function arm(){clear();if(stopped||pollPageHidden())return;timer=setInterval(tick,every)}
+  function onVis(){
+    if(stopped)return;
+    if(pollPageHidden()){paused=true;clear();return}
+    if(typeof document!=='undefined'&&document.visibilityState!=='visible')return;
+    if(!paused&&timer!==null)return;
+    paused=false;
+    onBusyResume();
+    tick();
+    arm();
+  }
+  if(target)target.addEventListener('visibilitychange',onVis);
+  tick();arm();
+  var stop=function(){
+    stopped=true;clear();
+    if(target){target.removeEventListener('visibilitychange',onVis);target=null}
+  };
+  stop.refresh=function(){if(stopped||pollPageHidden())return Promise.resolve();arm();return tick()};
+  stop.intervalMs=every;
+  return stop;
+}
+
 function subscribeCardState(card,test,wt,onState,opts){
-  var stopped=false,timer=null,inflight=false;
+  var stopped=false,inflight=false,resumePending=false;
   var every=(opts&&+opts.intervalMs>0)?+opts.intervalMs:CARD_POLL_MS;
   var dev=(opts&&opts.deviceId)||getDeviceId();
   function tick(){
-    if(stopped||inflight||!card||!WT_RE.test(String(wt||'')))return Promise.resolve();
+    if(stopped||inflight||pollPageHidden()||!card||!WT_RE.test(String(wt||'')))return Promise.resolve();
     inflight=true;
     return fetchCardState(card.event,card.id,!!test,wt,dev).then(function(r){
       inflight=false;
@@ -1286,20 +1316,13 @@ function subscribeCardState(card,test,wt,onState,opts){
           setSyncStatus('outdated',r.status);
         }
       }else healthPollResult(false);
-    }).catch(function(){inflight=false;healthPollResult(false)});
+    }).catch(function(){inflight=false;healthPollResult(false)}).then(function(){if(resumePending){resumePending=false;if(!stopped&&!pollPageHidden())return tick()}});
   }
-  function arm(){if(timer)clearInterval(timer);timer=setInterval(tick,every)}
-  function onVis(){if(typeof document!=='undefined'&&document.visibilityState==='visible')tick()}
-  if(typeof addEventListener==='function')addEventListener('visibilitychange',onVis);
-  tick();arm();
-  var stop=function(){
-    stopped=true;
-    if(timer)clearInterval(timer);
-    if(typeof removeEventListener==='function')removeEventListener('visibilitychange',onVis);
-  };
-  stop.refresh=function(){if(stopped)return Promise.resolve();arm();return tick()};
-  stop.intervalMs=every;
-  return stop;
+  var stop=visibilityPoller(tick,every,function(){if(inflight)resumePending=true});
+  var unsubscribe=function(){stopped=true;resumePending=false;stop()};
+  unsubscribe.refresh=stop.refresh;
+  unsubscribe.intervalMs=every;
+  return unsubscribe;
 }
 
 /* Loads the board immediately, then every POLL_MS (60 s). The returned stop
@@ -1333,18 +1356,17 @@ function boardStatusHtml(st,now){
 }
 
 function subscribe(event,test,onRows,opts){
-  var stopped=false,timer=null,inflight=false,every=(opts&&+opts.intervalMs>0)?+opts.intervalMs:POLL_MS;
+  var stopped=false,inflight=false,resumePending=false,every=(opts&&+opts.intervalMs>0)?+opts.intervalMs:POLL_MS;
   function tick(){
-    if(stopped||inflight)return Promise.resolve();
+    if(stopped||inflight||pollPageHidden())return Promise.resolve();
     inflight=true;
-    return listBoard(event,test).then(function(rows){inflight=false;if(!stopped&&typeof onRows==='function')onRows(rows,activeProvider())}).catch(function(){inflight=false;if(!stopped&&typeof onRows==='function')onRows(null,activeProvider(),'offline')});
+    return listBoard(event,test).then(function(rows){inflight=false;if(!stopped&&typeof onRows==='function')onRows(rows,activeProvider())}).catch(function(){inflight=false;if(!stopped&&typeof onRows==='function')onRows(null,activeProvider(),'offline')}).then(function(){if(resumePending){resumePending=false;if(!stopped&&!pollPageHidden())return tick()}});
   }
-  function arm(){if(timer)clearInterval(timer);timer=setInterval(tick,every)}
-  tick();arm();
-  var stop=function(){stopped=true;if(timer)clearInterval(timer)};
-  stop.refresh=function(){if(stopped)return Promise.resolve();arm();return tick()};
-  stop.intervalMs=every;
-  return stop;
+  var stop=visibilityPoller(tick,every,function(){if(inflight)resumePending=true});
+  var unsubscribe=function(){stopped=true;resumePending=false;stop()};
+  unsubscribe.refresh=stop.refresh;
+  unsubscribe.intervalMs=every;
+  return unsubscribe;
 }
 
 function boardUrl(event,test){
