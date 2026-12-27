@@ -7,7 +7,7 @@
 <meta name="mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-title" content="Lights Bingo">
-<title>Leaderboard · Christmas Lights Bingo</title>
+<title>Leaderboard</title>
 <style>/*CSS*/</style>
 <style>/*BOARDCSS*/</style>
 </head>
@@ -37,21 +37,28 @@
   <div class="board-foot"><span id="lbUpdated">Scores refresh once a minute.</span> Official ties still go to the first certificate posted in the group chat.</div>
 </div>
 <script>/*CONFIG*/</script>
+<script>/*PACKS*/</script>
 <script>/*BOARD*/</script>
 <script>
 (function(){
   var B=window.BingoBoard, $=function(s){return document.querySelector(s)};
+  var CP=window.CardPacks,EC=CP.resolveEventConfig({}),PACK=CP.getCardPack(EC.pack_id)||CP.getCardPack();
+  function pc(k){return CP.resolvePackCopy(PACK,k)}
+  var PTHEMES=PACK.themes||{},PTHEME_KEYS=Object.keys(PTHEMES),PDEFAULT=PACK.default_theme||PTHEME_KEYS[0];
+  document.title=pc('leaderboard_title')||document.title;
+  var lh=$('.boardhead .gtitle');if(lh&&pc('leaderboard_heading'))lh.textContent=pc('leaderboard_heading');
+  if(PACK.effects&&PACK.effects.snow===false)document.body.classList.add('pack-no-snow');
+  document.body.setAttribute('data-pack',PACK.pack_id);
   function syncPageVisibility(){document.body.classList.toggle('page-hidden',document.visibilityState==='hidden')}
   document.addEventListener('visibilitychange',syncPageVisibility);syncPageVisibility();
   var params=new URLSearchParams(location.search);
-  var ev=B.eventName(params.get('event')||params.get('e')||'');
+  var ev=B.eventName(params.get('event')||params.get('e')||EC.event_id||'');
   var test=params.get('test')==='1'||params.get('qtest')==='1';
-  var theme=params.get('theme')||'sweater';
+  var theme=params.get('theme')||PDEFAULT;
   document.title=(test?'🧪 TEST · ':'')+ev+' · Leaderboard';
   $('#lbEvent').textContent=ev+(test?' — Test board':'');
   function setTheme(th){
-    var known=['sweater','rudolph','vacation','wonderland','candy','meanone'];
-    if(known.indexOf(th)<0)th='sweater';
+    if(PTHEME_KEYS.indexOf(th)<0)th=PDEFAULT;
     theme=th;document.body.setAttribute('data-theme',th);
   }
   setTheme(theme);
@@ -113,10 +120,10 @@
       var isWin=!!winSet[i]&&isFilled;
       var ccls='lb-cell'+(isFilled?' filled':'')+(isFree?' free':'')+(isWin?' win':'');
       if(reveal){
-        var txt=isFree?'⭐ FREE':esc(labels[i]||'');
+        var txt=isFree?esc(pc('free_icon'))+' '+esc(pc('free_text')):esc(labels[i]||'');
         cellsHtml+='<div class="'+ccls+'" data-cell="'+i+'">'+txt+'</div>';
       }else{
-        cellsHtml+='<div class="'+ccls+'" data-cell="'+i+'">'+(isFree?'⭐':'')+'</div>';
+        cellsHtml+='<div class="'+ccls+'" data-cell="'+i+'">'+(isFree?esc(pc('free_icon')):'')+'</div>';
       }
     }
     var status=r.locked
@@ -160,8 +167,8 @@
   var sub=B.subscribe(ev,test,function(rows,provider,err){B.boardStatusNote(lbStatus,!err);render(rows,provider,err);stamp(err)});
   $('#lbRefresh').addEventListener('click',function(){sub.refresh()});
   $('#lbTheme').addEventListener('click',function(){
-    var ths=['sweater','rudolph','vacation','wonderland','candy','meanone'];
-    var names={sweater:'🧶 Ugly Sweater',rudolph:'🦌 Rudolph',vacation:'💡 Griswold Vacation',wonderland:'❄️ Winter Wonderland',candy:'🍭 Candy Cane Lane',meanone:'💚 Mean One'};
+    var ths=PTHEME_KEYS.slice();
+    var names={};ths.forEach(function(k){names[k]=PTHEMES[k].name});
     var m=document.createElement('div');m.className='modal';
     m.innerHTML='<div class="box"><h2>🎨 Theme</h2><div class="themes">'+ths.map(function(t){return '<button type="button" data-th="'+t+'" class="'+(t===theme?'sel':'')+'">'+names[t]+'</button>'}).join('')+'</div><div class="row"><button class="btn big" data-act="close">Done</button></div></div>';
     m.addEventListener('click',function(e){
@@ -172,10 +179,10 @@
     });
     document.body.appendChild(m);
   });
-  var bulbs={sweater:['#ff2a2a','#2aff6a','#ffffff','#ffd23f'],rudolph:['#ff0022','#ff0022','#ffcc4d','#ff6600'],vacation:['#ff2a2a','#ffd400','#2a7fff','#2aff6a','#ff4fd8','#ffffff'],wonderland:['#ffffff','#a9d3f5','#5aa9f0','#e8f5ff'],candy:['#e0115f','#ffffff','#11a84a','#ff8fb1'],meanone:['#3cff6a','#c8102e','#ffffff','#3cff6a']};
+  var bulbs={};PTHEME_KEYS.forEach(function(k){bulbs[k]=PTHEMES[k].bulbs});
   function buildLights(){
     var el=$('.lights');if(!el)return;
-    var cols=bulbs[theme]||bulbs.sweater,n=Math.max(14,Math.floor(innerWidth/28)),h='',i;
+    var cols=bulbs[theme]||bulbs[PDEFAULT],n=Math.max(14,Math.floor(innerWidth/28)),h='',i;
     for(i=0;i<n;i++)h+='<i class="bulb" style="--c:'+cols[i%cols.length]+';--d:'+(-(i*0.37)%1.6).toFixed(2)+'s"></i>';
     el.innerHTML=h;
   }

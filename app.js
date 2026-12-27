@@ -2,14 +2,21 @@
 'use strict';
 var $=function(s,r){return (r||document).querySelector(s)};
 var esc=function(s){return String(s).replace(/[&<>"']/g,function(c){return {'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]})};
-var LEGACY_DEFAULT_ITEMS=["👽 Baby Yoda (Grogu)", "🐻‍❄️ Polar Bear", "🎅 Giant Santa", "⛄ Giant Snowman", "🛷 Santa, Sleigh & Reindeer", "🐭 Mickey Mouse", "🧒 Charlie Brown", "❄️ Frozen Characters", "👑 3 Wise Men", "🍭 Candy Canes", "👶 Nativity", "⭐ Christmas Star", "🎄 Christmas Tree", "🐶 Snoopy", "💚 Grinch & Max", "🦌 Rudolph", "🧸 Teddy Bear", "🎁 Presents", "🧝 Buddy the Elf", "🍪 Gingerbread Men", "🎖️ Toy Soldiers", "✝️ A Cross", "🕊️ Dove", "🧭 North Pole", "🎉 Merry Christmas", "💐 Wreath", "🎀 Bows", "❄️ Snowflakes", "🚂 Train", "🔮 Snow Globe", "👼 Angels", "🐧 Penguin", "🕯️ Candles", "🧦 Stockings", "🔴 Ornaments", "🍄 Christmas Gnomes", "🎶 Carolers", "🎅 Santa Hat", "💛 Minions", "🙏 HOLY (the word)", "🌿 Holly (the plant)", "🔔 Bells", "🚀 Star Wars Character", "🎀 Minnie Mouse", "🍯 Pooh Bear", "🐯 Tigger", "🐶 Puppy w/ Santa Hat", "🎒 Santa's Sack of Toys", "🚒 Fire Truck", "🔥 S'mores", "🏔️ Abominable Snowman", "😊 JOY", "☮️ PEACE", "🙏 FAITH", "🌟 HOPE", "🏮 Lamppost", "🎵 NOEL", "✨ BELIEVE", "🦄 Unicorn", "🛻 Decorated Truck", "🏠 Santa in a Chimney", "🧝 Elf on the Shelf", "🐑 Shepherds", "🌲 The Biggest Christmas Tree", "🍬 Gum Drops", "🏈 Broncos Decor", "🏈 Bo Nix", "🐏 CSU Ram", "💂 Nutcracker"];
-var DEFAULT_ITEMS=["👽 Baby Yoda (Grogu)", "🐻‍❄️ Polar Bear", "🎅 Giant Santa", "⛄ Giant Snowman", "🛷 Santa, Sleigh & Reindeer", "🐭 Mickey Mouse", "🧒 Charlie Brown", "❄️ Frozen Characters", "👑 3 Wise Men", "🍭 Candy Canes", "👶 Nativity", "⭐ Christmas Star", "🎄 Christmas Tree", "🐶 Snoopy", "💚 Grinch & Max", "🦌 Rudolph", "🧸 Teddy Bear", "🎁 Presents", "🧝 Buddy the Elf", "🍪 Gingerbread Men", "🎖️ Toy Soldiers", "✝️ A Cross", "🕊️ Dove", "🧭 North Pole", "🎉 Merry Christmas", "💐 Wreath", "🎀 Bows", "❄️ Snowflakes", "🚂 Train", "🔮 Snow Globe", "👼 Angels", "🐧 Penguin", "🕯️ Candles", "🧦 Stockings", "🔴 Ornaments", "🍄 Christmas Gnomes", "🎶 Carolers", "🎅 Santa Hat", "💛 Minions", "🙏 HOLY (the word)", "🌿 Holly (the plant)", "🔔 Bells", "🚀 Star Wars Character", "🎀 Minnie Mouse", "🍯 Pooh Bear", "🐯 Tigger", "🐶 Puppy w/ Santa Hat", "🎒 Santa's Sack of Toys", "🚒 Fire Truck", "🏔️ Abominable Snowman", "😊 JOY", "☮️ PEACE", "🙏 FAITH", "🌟 HOPE", "🏮 Lamppost", "🎵 NOEL", "✨ BELIEVE", "🦄 Unicorn", "🛻 Decorated Truck", "🏠 Santa in a Chimney", "🧝 Elf on the Shelf", "🐑 Shepherds", "🌲 The Biggest Christmas Tree", "🍬 Gum Drops", "🏈 Broncos Decor", "🏈 Bo Nix", "🐏 CSU Ram", "💂 Nutcracker"];
+var CP=window.CardPacks;
+var EVENT_CONFIG=CP.resolveEventConfig({});
+var PACK=CP.getCardPack(EVENT_CONFIG.pack_id)||CP.getCardPack();
+function packTheme(){return (PACK&&PACK.default_theme)||Object.keys((PACK&&PACK.themes)||{})[0]}
+function genTheme(){return pc('generator_theme')||packTheme()}
+function themeOr(k){return THEMES[k]||THEMES[packTheme()]||THEMES[Object.keys(THEMES)[0]]}
+function pc(k,v){return CP.resolvePackCopy(PACK,k,v)}
+var LEGACY_DEFAULT_ITEMS=PACK.legacy_items;
+var DEFAULT_ITEMS=PACK.items;
 /* Card links encode default items by their position in the ORIGINAL list
    (LEGACY_DEFAULT_ITEMS, which still includes the retired S'mores entry),
    so cards issued before S'mores was removed keep decoding to the same items. */
 /* Word / phrase sign squares (signs that spell a word or greeting). Capped per card. */
-var WORD_ITEMS=["🎉 Merry Christmas", "🙏 HOLY (the word)", "😊 JOY", "☮️ PEACE", "🙏 FAITH", "🌟 HOPE", "🎵 NOEL", "✨ BELIEVE", "🎊 Happy Holidays", "🎆 Happy New Year"];
-var WORD_CAP=3;
+var WORD_ITEMS=PACK.word_items||[];
+var WORD_CAP=PACK.word_cap||3;
 function itemLabel(x){var s=String(x||'').trim();var m=/^((?:\p{Extended_Pictographic}|\p{Emoji_Presentation}|[\u200d\ufe0f\u20e3]|\p{Emoji_Modifier}|\p{Regional_Indicator})+)\s+(.+)$/u.exec(s);return (m?m[2]:s).trim()}
 function wordLabel(x){return itemLabel(x).toLowerCase().replace(/\s*\(the word\)\s*$/,'').replace(/[!.,]+$/,'').trim()}
 function isWordItem(x){if(WORD_ITEMS.indexOf(String(x||'').trim())>=0)return true;var lab=wordLabel(x);for(var i=0;i<WORD_ITEMS.length;i++){if(wordLabel(WORD_ITEMS[i])===lab)return true}return false}
@@ -18,14 +25,7 @@ function wordCount(items){return (items||[]).filter(isWordItem).length}
    Graceful fallback: if the list does not have enough non-word items to fill the card,
    extra word/phrase items are used so the card is still complete. */
 function pickBalanced(shuffled,need){var pick=[],words=0,skipped=[],i,x;for(i=0;i<shuffled.length&&pick.length<need;i++){x=shuffled[i];if(isWordItem(x)){if(words<WORD_CAP){pick.push(x);words++}else skipped.push(x)}else pick.push(x)}for(i=0;i<skipped.length&&pick.length<need;i++)pick.push(skipped[i]);return pick}
-var THEMES={
- sweater:{name:"🧶 Ugly Sweater",bulbs:["#ff2a2a","#2aff6a","#ffffff","#ffd23f"],flakes:"❄",nfl:14,yes:"Ho Ho Ho! Lock it in!",no:"Bah Humbug, not yet",bingo:"HO HO HOLY BINGO!",cert:{bg:"#c41e30",paper:"#fff8e7",ink:"#5a0a10",acc:"#1a6b3c",acc2:"#ffd23f"}},
- rudolph:{name:"🦌 Rudolph",bulbs:["#ff0022","#ff0022","#ffcc4d","#ff6600"],flakes:"✦",nfl:12,yes:"Light the way! Lock it in!",no:"Not yet, Blitzen",bingo:"YOUR NOSE IS GLOWING!",cert:{bg:"#2b1a10",paper:"#f3d2a6",ink:"#3b220f",acc:"#e3001b",acc2:"#ffcc4d"}},
- vacation:{name:"💡 Griswold Vacation",bulbs:["#ff2a2a","#ffd400","#2a7fff","#2aff6a","#ff4fd8","#ffffff"],flakes:"❄",nfl:16,yes:"Hallelujah! Lock it in!",no:"Not yet, Clark",bingo:"25,000 TWINKLE LIGHTS OF VICTORY!",cert:{bg:"#0b1636",paper:"#fffdf3",ink:"#14213d",acc:"#c8102e",acc2:"#ffd400"}},
- wonderland:{name:"❄️ Winter Wonderland",bulbs:["#ffffff","#a9d3f5","#5aa9f0","#e8f5ff"],flakes:"❄",nfl:28,yes:"Let it snow! Lock it in!",no:"Brrr, not yet",bingo:"SNOW-BELIEVABLE BINGO!",cert:{bg:"#7fb6e6",paper:"#ffffff",ink:"#0d3b66",acc:"#2a7fd4",acc2:"#cfe9ff"}},
- candy:{name:"🍭 Candy Cane Lane",bulbs:["#e0115f","#ffffff","#11a84a","#ff8fb1"],flakes:"✧",nfl:10,yes:"Sweet! Lock it in!",no:"Not yet, sugarplum",bingo:"SWEET, SWEET BINGO!",cert:{bg:"#e0115f",paper:"#ffffff",ink:"#7a0030",acc:"#e0115f",acc2:"#11a84a"}},
- meanone:{name:"💚 Mean One",bulbs:["#3cff6a","#c8102e","#ffffff","#3cff6a"],flakes:"✦",nfl:10,yes:"Lock it in, you lovable grouch!",no:"Not yet — still a little sour",bingo:"MERRY, MEAN, AND MAGNIFICENT!",cert:{bg:"#1a3d1c",paper:"#fff8e7",ink:"#14210f",acc:"#c8102e",acc2:"#9dff7a"}}
-};
+var THEMES=PACK.themes;
 var THEME_KEYS=Object.keys(THEMES);
 var LINES=(function(){var L=[];for(var r=0;r<5;r++)L.push([0,1,2,3,4].map(function(c){return r*5+c}));for(var c=0;c<5;c++)L.push([0,1,2,3,4].map(function(r){return r*5+c}));L.push([0,6,12,18,24]);L.push([4,8,12,16,20]);return L})();
 function all(m,idx){return idx.every(function(i){return m[i]})}
@@ -71,7 +71,7 @@ function encodeCard(c){var o={v:1,id:c.id,e:c.event,t:c.team,g:c.goal,th:c.theme
  return b64e(JSON.stringify(o))}
 function decodeCard(s){var o=JSON.parse(b64d(s));var items=o.d!=null?o.d.split('.').map(function(x){return LEGACY_DEFAULT_ITEMS[parseInt(x,36)]}):(o.i||[]).map(function(x){return typeof x==='number'?LEGACY_DEFAULT_ITEMS[x]:x});
  if(!o.id||!items||items.length<24||items.some(function(x){return typeof x!=='string'}))throw new Error('bad card');
- return {id:o.id,event:o.e||'2026 Penoyer Family Christmas Lights',team:o.t||'Team',goal:GOALS[o.g]?o.g:'line',theme:THEMES[o.th]?o.th:'sweater',free:!!o.f,items:items,ct:o.ct||0,oh:o.oh||'',q:(o.q>=0?o.q|0:-1),raw:s}}
+ return {id:o.id,event:o.e||pc('event_default'),team:o.t||'Team',goal:GOALS[o.g]?o.g:'line',theme:THEMES[o.th]?o.th:(PACK.default_theme||THEME_KEYS[0]),free:!!o.f,items:items,ct:o.ct||0,oh:o.oh||'',q:(o.q>=0?o.q|0:-1),raw:s}}
 function cardFrag(c,tok){var p=c.raw||encodeCard(c),f='c='+p+'&s='+sig('c|'+p),w=tok!=null?tok:c.wt;if(w)f+='&wt='+encodeURIComponent(w);return f}
 function marksToStr(m){var n=0;for(var i=0;i<25;i++)if(m[i])n+=Math.pow(2,i);return n.toString(36)}
 function strToMarks(s){var n=parseInt(s,36)||0,m=[];for(var i=0;i<25;i++){m.push(Math.floor(n/Math.pow(2,i))%2==1)}return m}
@@ -79,14 +79,7 @@ function baseUrl(){return location.href.split('#')[0]}
 function cardUrl(c,base){return (base||baseUrl())+'#'+cardFrag(c)}
 // ---------- trivia ----------
 var QBANK=(function(){try{var k='xlb-q-2026',raw=atob('__QBANK__'),b=new Uint8Array(raw.length),i;for(i=0;i<raw.length;i++)b[i]=raw.charCodeAt(i)^k.charCodeAt(i%k.length);return JSON.parse(new TextDecoder().decode(b))}catch(e){return []}})();
-var TEST_BANK=[
- {q:"TEST 1: What color is Rudolph's nose?",a:"Red",d:["Green","Blue","Gold"]},
- {q:"TEST 2: What does Santa traditionally come down?",a:"The chimney",d:["The mailbox","The garage","The escalator"]},
- {q:"TEST 3: How many Wise Men are in the phrase “We Three Kings”?",a:"3",d:["2","7","12"]},
- {q:"TEST 4: What usually goes on top of a Christmas tree?",a:"A star or an angel",d:["A toaster","A traffic cone","A bicycle"]},
- {q:"TEST 5: What do kids often leave out for Santa?",a:"Cookies and milk",d:["Hot soup","A salad","French fries"]},
- {q:"TEST 6: What pulls Santa's sleigh in the usual story?",a:"Reindeer",d:["Goldfish","Kangaroos","Seals"]}
-];
+var TEST_BANK=PACK.test_trivia||[];
 var Q_SECS=15,qTimer=null,qPromptOpen=false;
 function qTestMode(){return /(?:^|[?#&])qtest=1(?:&|$)/.test(location.hash)||/(?:^|[?&])qtest=1(?:&|$)/.test(location.search)}
 function hashStr(s){var n=0;for(var i=0;i<s.length;i++)n=(n*33+s.charCodeAt(i))>>>0;return n}
@@ -99,7 +92,7 @@ function qDeckFor(c,test){var n=(test?TEST_BANK:QBANK).length,start,rest=[],i,j,
  for(i=rest.length-1;i>0;i--){j=Math.floor(rng()*(i+1));t=rest[i];rest[i]=rest[j];rest[j]=t}
  return [start].concat(rest)}
 function qDeck(c){return qDeckFor(c||C,qTestMode())}
-function qBank(){return qTestMode()?TEST_BANK:QBANK}
+function qBank(){return qTestMode()?TEST_BANK:((PACK.trivia&&PACK.trivia.length)?PACK.trivia:QBANK)}
 function getQ(c){c=c||C;var bank=qBank(),deck=qDeck(c),k=(S&&S.qAttempt)|0;if(!bank.length||!deck.length)return TEST_BANK[0];return bank[deck[k%deck.length]]}
 function qOrder(c,qi){var rng=mulberry(hashStr((c.id||'')+'|qopt|'+(c.q||0)+'|'+qi)),a=[0,1,2,3];for(var i=3;i>0;i--){var j=Math.floor(rng()*(i+1)),t=a[i];a[i]=a[j];a[j]=t}return a}
 function qExtras(){return qTestMode()?'&qtest=1':''}
@@ -121,12 +114,12 @@ var toastT;function toast(msg,ms){var t=$('#toast');t.textContent=msg;t.classLis
 function modal(html,onclick){var m=document.createElement('div');m.className='modal';m.innerHTML='<div class="box">'+html+'</div>';document.body.appendChild(m);
  m.addEventListener('click',function(e){var a=e.target.closest('[data-act]');if(a){onclick&&onclick(a.getAttribute('data-act'),m,a)}else if(e.target===m&&m.dataset.soft){m.remove()}});return m}
 function setTheme(th){document.body.setAttribute('data-theme',th);var meta=$('meta[name=theme-color]');if(meta)meta.content=getComputedStyle(document.body).getPropertyValue('--bg').trim()||'#b3121f';buildLights();buildSnow(th)}
-function buildLights(){document.querySelectorAll('.lights').forEach(function(el){var th=THEMES[document.body.getAttribute('data-theme')]||THEMES.sweater;var n=Math.max(8,Math.round(innerWidth/26));var h='';for(var i=0;i<n;i++)h+='<i class="bulb" style="--c:'+th.bulbs[i%th.bulbs.length]+';--d:'+(-(i*0.37)%1.6).toFixed(2)+'s"></i>';el.innerHTML=h})}
-var snowTheme=null;function buildSnow(th){snowTheme=th;document.querySelectorAll('.snow').forEach(function(el){var screen=el.closest('.screen');if(screen&&!screen.classList.contains('on')){if(el.firstChild)el.innerHTML='';return}var t=THEMES[th]||THEMES.sweater,h='';if(matchMedia('(prefers-reduced-motion: reduce)').matches){el.innerHTML='';return}
+function buildLights(){document.querySelectorAll('.lights').forEach(function(el){var th=THEMES[document.body.getAttribute('data-theme')]||themeOr();var n=Math.max(8,Math.round(innerWidth/26));var h='';for(var i=0;i<n;i++)h+='<i class="bulb" style="--c:'+th.bulbs[i%th.bulbs.length]+';--d:'+(-(i*0.37)%1.6).toFixed(2)+'s"></i>';el.innerHTML=h})}
+var snowTheme=null;function buildSnow(th){snowTheme=th;document.querySelectorAll('.snow').forEach(function(el){var screen=el.closest('.screen');if(screen&&!screen.classList.contains('on')){if(el.firstChild)el.innerHTML='';return}var t=THEMES[th]||themeOr(),h='';if(matchMedia('(prefers-reduced-motion: reduce)').matches||(PACK.effects&&PACK.effects.snow===false)){el.innerHTML='';return}
  for(var i=0;i<t.nfl;i++){var dur=6+Math.random()*8;h+='<span class="flake" style="left:'+(Math.random()*100).toFixed(1)+'%;font-size:'+(8+Math.random()*14).toFixed(0)+'px;animation-duration:'+dur.toFixed(1)+'s;animation-delay:'+(-Math.random()*dur).toFixed(1)+'s;--dx:'+((Math.random()-.5)*80).toFixed(0)+'px">'+t.flakes+'</span>'}el.innerHTML=h})}
-function confetti(){var em=['🎄','⭐','🎁','❄️','🔔','🎅','✨','🦌'];for(var i=0;i<36;i++){var s=document.createElement('span');s.className='confetti';s.textContent=em[i%em.length];s.style.left=(innerWidth/2)+'px';s.style.top=(innerHeight/2)+'px';
+function confetti(){var em=pc('confetti');if(!em||!em.length)em=['✨'];for(var i=0;i<36;i++){var s=document.createElement('span');s.className='confetti';s.textContent=em[i%em.length];s.style.left=(innerWidth/2)+'px';s.style.top=(innerHeight/2)+'px';
  var a=Math.random()*Math.PI*2,r=120+Math.random()*Math.max(innerWidth,innerHeight)*.5;s.style.setProperty('--dx',Math.cos(a)*r+'px');s.style.setProperty('--dy',Math.sin(a)*r+'px');document.body.appendChild(s);setTimeout(function(x){return function(){x.remove()}}(s),2300)}}
-var HYPH={characters:'char-ac-ters',abominable:'abom-i-na-ble',decorated:'dec-o-rat-ed',shepherds:'shep-herds',snowflakes:'snow-flakes',ornaments:'or-na-ments',carolers:'car-ol-ers',lamppost:'lamp-post',chimney:'chim-ney',biggest:'big-gest',believe:'be-lieve',stockings:'stock-ings',minions:'min-ions',reindeer:'rein-deer',gingerbread:'ginger-bread',snowflake:'snow-flake',snowman:'snow-man',christmas:'christ-mas',projection:'pro-jec-tion',projector:'pro-jec-tor',nutcracker:'nut-cracker',lanterns:'lan-terns',reindeer:'rein-deer',inflatable:'in-flat-able',lollipops:'lolli-pops',presents:'pre-sents',admiring:'ad-mir-ing',stockings:'stock-ings',flamingo:'fla-min-go',griswold:'gris-wold',overload:'over-load',dinosaur:'dino-saur',gathering:'gath-er-ing',climbing:'climb-ing',holiday:'holi-day',broncos:'bron-cos',nativity:'nativ-ity',driveway:'drive-way',village:'vil-lage',windows:'win-dows',window:'win-dow',candles:'can-dles',walkway:'walk-way',pumpkins:'pump-kins',penguin:'pen-guin',menorah:'meno-rah',teddy:'ted-dy',spiral:'spi-ral',glowing:'glow-ing',chasing:'chas-ing',outfit:'out-fit',tractor:'trac-tor',another:'an-oth-er',luminarias:'lu-mi-nar-ias',halloween:'hal-lo-ween',decorations:'dec-o-ra-tions',decor:'de-cor',antlers:'ant-lers',outside:'out-side',polar:'po-lar',sleigh:'sleigh',ladder:'lad-der',soldier:'sol-dier',santa:'san-ta',lights:'lights',synced:'synced',people:'peo-ple',castle:'cas-tle',charlie:'char-lie',brown:'brown',music:'mu-sic',giant:'gi-ant',super:'su-per',animal:'an-i-mal',globe:'globe'};
+var HYPH=PACK.hyphenation||{};
 function softHyph(text){return text.replace(/[A-Za-z]{6,}/g,function(w){var h=HYPH[w.toLowerCase()];if(h&&h.replace(/-/g,'').length===w.length){var out='',k=0;for(var i=0;i<h.length;i++){if(h[i]==='-')out+='\u00AD';else out+=w[k++]}return out}
  if(w.length<9)return w;var o='';for(var j=0;j<w.length;j++){o+=w[j];if(j>=2&&j<w.length-3&&(j-2)%3===0)o+='\u00AD'}return o})}
 function splitEmoji(t){var m=/^((?:\p{Extended_Pictographic}|\p{Emoji_Presentation}|[\u200d\ufe0f\u20e3]|\p{Emoji_Modifier}|\p{Regional_Indicator})+)\s+(.+)$/u.exec(t);return m?{e:m[1],t:m[2]}:{e:'',t:t}}
@@ -166,7 +159,7 @@ function openCard(c,verify,problems){stopCardSync();remotePrimary=null;remoteTri
  if(verifyMode)$('#verifyBanner').textContent='🔍 Verification view (read-only) of '+C.team+"'s card"+(S.locked?' — locked '+S.locked.local:'');
  $('#tamperBanner').classList.toggle('hidden',!tamper.length);$('#tamperBanner').textContent='';if(tamper.length)$('#tamperBanner').textContent='⚠️ MODIFIED CARD: '+tamper.join(' ')+' Not valid as an official result. Ask the organizer for the original link.';
  var gh='',its=cellItems();
- its.forEach(function(t,i){if(t===null){gh+='<div class="cell free marked" data-i="'+i+'"><div class="txt"><span class="em">⭐</span>FREE</div></div>'}else{var p=splitEmoji(t);gh+='<div class="cell" data-i="'+i+'"><div class="txt">'+(p.e?'<span class="em">'+esc(p.e)+'</span>':'')+'<span class="lbl" data-p="'+esc(p.t)+'" data-h="'+esc(softHyph(p.t))+'">'+esc(p.t)+'</span></div></div>'}});
+ its.forEach(function(t,i){if(t===null){gh+='<div class="cell free marked" data-i="'+i+'"><div class="txt"><span class="em">'+esc(pc('free_icon'))+'</span>'+esc(pc('free_text'))+'</div></div>'}else{var p=splitEmoji(t);gh+='<div class="cell" data-i="'+i+'"><div class="txt">'+(p.e?'<span class="em">'+esc(p.e)+'</span>':'')+'<span class="lbl" data-p="'+esc(p.t)+'" data-h="'+esc(softHyph(p.t))+'">'+esc(p.t)+'</span></div></div>'}});
  $('#grid').innerHTML=gh;
  resetCardFlip();render();layoutCard();setupFinaleForCard();renderSyncHealth(typeof BingoBoard!=='undefined'&&BingoBoard.getSyncHealth?BingoBoard.getSyncHealth().state:'');refreshRadioUrl();if(!verifyMode){queueBoardReport();startCardSync();}
  if(!verifyMode&&!S.seenHelp&&!S.locked&&!S.qStart){S.seenHelp=true;save();setTimeout(showHelp,350)}
@@ -269,8 +262,8 @@ function takeOverPrimaryPrompt(){
 }
 function openLeaderboard(event,test){var u=(typeof BingoBoard!=='undefined'&&BingoBoard.boardUrl)?BingoBoard.boardUrl(event,!!test):('leaderboard.html?event='+encodeURIComponent(event||'')+(test?'&test=1':''));try{window.open(u,'_blank')}catch(e){location.href=u}}
 function commit(added){var before=commit.wasWin;save();render();queueBoardReport();var win=!!goalResult();if(added&&win&&!before){if(isPrimaryDevice())setTimeout(lockPrompt,250);else toast('🎉 Goal reached! Primary device can tap Lock In.',3200)}commit.wasWin=win}
-function lockPrompt(){if(promptOpen||S.locked||!goalResult()||!isPrimaryDevice())return;promptOpen=true;hideToast();var t=THEMES[S.theme||C.theme]||THEMES.sweater;
- modal('<div style="font-size:48px">🎅🎄🦌</div><h2>'+esc(t.bingo)+'</h2><p style="font-weight:700;font-size:17px">You completed <b>'+esc(GOALS[C.goal].name)+'</b>!<br>Lock in your card now to record your official finish time. Once locked, the card is frozen.</p><div class="row"><button class="btn big pulse" data-act="yes" style="font-size:19px">🔒 '+esc(t.yes)+'</button><button class="btn" data-act="no">🙅 '+esc(t.no)+'</button></div>',
+function lockPrompt(){if(promptOpen||S.locked||!goalResult()||!isPrimaryDevice())return;promptOpen=true;hideToast();var t=THEMES[S.theme||C.theme]||themeOr();
+ modal('<div style="font-size:48px">'+esc(pc('win_emoji'))+'</div><h2>'+esc(t.bingo)+'</h2><p style="font-weight:700;font-size:17px">You completed <b>'+esc(GOALS[C.goal].name)+'</b>!<br>Lock in your card now to record your official finish time. Once locked, the card is frozen.</p><div class="row"><button class="btn big pulse" data-act="yes" style="font-size:19px">🔒 '+esc(t.yes)+'</button><button class="btn" data-act="no">🙅 '+esc(t.no)+'</button></div>',
  function(a,m){m.remove();promptOpen=false;if(a==='yes')startTrivia();else toast('OK! Tap “Lock In” whenever you are ready.',2600)})}
 function clearQTimer(){if(qTimer){clearInterval(qTimer);qTimer=null}}
 function qElapsed(){return S&&S.qStart?Date.now()-S.qStart:0}
@@ -285,12 +278,12 @@ function showTrivia(){if(S.locked||!goalResult())return;hideToast();document.que
  var opts=order.map(function(src,pos){return {pos:pos,src:src,ok:src===0,text:src===0?Q.a:Q.d[src-1]}});
  var btns=opts.map(function(o){return '<button type="button" class="qopt" data-act="ans:'+o.pos+'"'+(qTestMode()?' data-ok="'+(o.ok?1:0)+'"':'')+'>'+esc(o.text)+'</button>'}).join('');
  var wrap=(deck.length&&k>=deck.length)?'<p class="qwrap">You have already seen every trivia question. Questions will repeat.</p>':'';
- var m=modal('<div class="quiz" id="quizBox"><div class="qhat">🎅 Christmas Trivia 🎄</div><div class="qtimer" id="qTimer" aria-live="polite">'+Math.ceil(qLeft())+'</div><p class="qprompt">Answer in 15 seconds to lock in your card!</p><h2 class="qtext" id="qText">'+esc(Q.q)+'</h2>'+wrap+'<div class="qopts" id="qOpts">'+btns+'</div></div>',
+ var m=modal('<div class="quiz" id="quizBox"><div class="qhat">'+esc(pc('trivia_heading'))+'</div><div class="qtimer" id="qTimer" aria-live="polite">'+Math.ceil(qLeft())+'</div><p class="qprompt">'+esc(pc('trivia_prompt'))+'</p><h2 class="qtext" id="qText">'+esc(Q.q)+'</h2>'+wrap+'<div class="qopts" id="qOpts">'+btns+'</div></div>',
   function(a,m,el){if(a.indexOf('ans:')===0){var pos=+a.slice(4),o=opts[pos];if(!o)return;clearQTimer();if(o.ok){S.qStart=null;S.qClosed=false;sessionQ(false);save();m.remove();promptOpen=false;qPromptOpen=false;lockIn()}else{m.remove();promptOpen=false;qPromptOpen=false;failTrivia('wrong')}}});
  m.querySelector('.box').classList.add('quizbox');
  clearQTimer();qTimer=setInterval(function(){var left=qLeft(),el=$('#qTimer');if(el){el.textContent=Math.ceil(left);el.classList.toggle('hurry',left<=5)}if(left<=0){clearQTimer();document.querySelectorAll('.modal').forEach(function(x){x.remove()});promptOpen=false;qPromptOpen=false;failTrivia('time')}},100)}
 function failTrivia(why){clearQTimer();S.qStart=null;S.qClosed=false;S.qAttempt=(S.qAttempt||0)+1;sessionQ(false);save();hideToast();document.querySelectorAll('.modal').forEach(function(x){x.remove()});promptOpen=false;qPromptOpen=false;
- var overlay=document.createElement('div');overlay.className='humbug';overlay.innerHTML='<div class="humbugcard"><div class="humbugttl">Bah Humbug!</div><div class="humbugsub">'+(why==='wrong'?'That was not the answer.':'Time is up!')+'</div></div>';document.body.appendChild(overlay);
+ var overlay=document.createElement('div');overlay.className='humbug';overlay.innerHTML='<div class="humbugcard"><div class="humbugttl">'+esc(pc('trivia_fail_title'))+'</div><div class="humbugsub">'+(why==='wrong'?'That was not the answer.':'Time is up!')+'</div></div>';document.body.appendChild(overlay);
  setTimeout(function(){overlay.remove();applySwap(why)},1600)}
 function applySwap(why){var i=lastSwappable();if(i<0){toast('No square could be swapped.');commit.wasWin=false;render();return}
  var oldTxt=cellItems()[i],ii=cellToItem(i),pool=unusedItems(),neu=null;
@@ -300,68 +293,27 @@ function applySwap(why){var i=lastSwappable();if(i<0){toast('No square could be 
  var msg=neu?('↩️ That square changed to a new item: '+neu):'↩️ That square was unmarked, but no unused items were left to swap in.';
  toast(msg,4200)}
 function rebuildGrid(){var gh='',its=cellItems();
- its.forEach(function(t,i){if(t===null){gh+='<div class="cell free marked" data-i="'+i+'"><div class="txt"><span class="em">⭐</span>FREE</div></div>'}else{var p=splitEmoji(t);gh+='<div class="cell" data-i="'+i+'"><div class="txt">'+(p.e?'<span class="em">'+esc(p.e)+'</span>':'')+'<span class="lbl" data-p="'+esc(p.t)+'" data-h="'+esc(softHyph(p.t))+'">'+esc(p.t)+'</span></div></div>'}});
+ its.forEach(function(t,i){if(t===null){gh+='<div class="cell free marked" data-i="'+i+'"><div class="txt"><span class="em">'+esc(pc('free_icon'))+'</span>'+esc(pc('free_text'))+'</div></div>'}else{var p=splitEmoji(t);gh+='<div class="cell" data-i="'+i+'"><div class="txt">'+(p.e?'<span class="em">'+esc(p.e)+'</span>':'')+'<span class="lbl" data-p="'+esc(p.t)+'" data-h="'+esc(softHyph(p.t))+'">'+esc(p.t)+'</span></div></div>'}});
  $('#grid').innerHTML=gh}
 function lockIn(){if(S.locked||!goalResult()||!isPrimaryDevice())return;var ms=(typeof BingoBoard!=='undefined'&&BingoBoard.secMs)?BingoBoard.secMs(Date.now()):Math.floor(Date.now()/1000)*1000,d=new Date(ms);S.locked={ms:ms,iso:fmtUtc(d),local:fmtLocal(d),tz:(Intl.DateTimeFormat().resolvedOptions().timeZone||'')};save();render();queueBoardReport({includeItems:true,triviaActive:false});confetti();setTimeout(function(){showCert(true)},900)}
 
-var CHEERS={
- sweater:[
-  "The stitches are screaming and {team} just yelled BINGO for {goal} at {time}!",
-  "Somebody's sweater just got a whole lot uglier, in the best way. {team} locked in {goal} at {time}!",
-  "Fair Isle? Fair enough. {team} knitted together a {goal} bingo at {time}!",
-  "Itchy wool, blinking reindeer, zero shame: {team} hit {goal} at {time}!",
-  "Hold on to your tinsel, {team} really did bingo {goal} at {time}!"
- ],
- rudolph:[
-  "Abominables can bounce, and {team} can Bingo! They locked in {goal} at {time}!",
-  "They used to laugh and call them names. Now {team} is calling BINGO: {goal} at {time}!",
-  "Fog rolled in, nose lit up, card locked down: {team} hit {goal} at {time}!",
-  "{team} didn't need a map. That shiny schnoz led them straight to {goal} at {time}!",
-  "Even the Island of Misfit Toys is cheering: {team} claimed {goal} at {time}!"
- ],
- vacation:[
-  "Real nice, Clark. Real nice. {team} just locked in {goal} at {time}!",
-  "Forget the Jelly of the Month Club. {team} got the gift that keeps on giving: {goal} at {time}!",
-  "25,000 imported Italian twinkle lights and {team} still found every square. {goal} at {time}!",
-  "Hallelujah! Holy... bingo! {team} got {goal} at {time}!",
-  "Squirrel in the tree, bingo on the card: {team} hit {goal} at {time}!"
- ],
- wonderland:[
-  "The snow is falling, the squares are filling, and {team} drifted into {goal} at {time}!",
-  "Bundle up: {team} just made a blizzard of a {goal} bingo at {time}!",
-  "Later on we'll conspire... actually, {team} already conspired their way to {goal} at {time}!",
-  "No two snowflakes are alike, but this {goal} bingo by {team} at {time} is one of a kind!",
-  "Frosty would melt with envy: {team} hit {goal} at {time}!"
- ],
- candy:[
-  "Minty, stripey, and slightly sticky with joy: {team} swirled into {goal} at {time}!",
-  "{team} took a walk down Candy Cane Lane and skipped right into {goal} at {time}!",
-  "Sugar rush incoming: {team} unwrapped {goal} at {time}!",
-  "Lick it, twirl it, lock it in: {team} claimed {goal} at {time}!",
-  "Peppermint twist, bingo bliss: {team} hit {goal} at {time}!"
- ],
- meanone:[
-  "They stole Christmas, then ran away with a bingo! {team} locked in {goal} at {time}!",
-  "They may be as charming as an eel, but {team} can bingo! {goal} at {time}!",
-  "Their heart just grew three sizes: {team} claimed {goal} at {time}!",
-  "Roast beast for everyone! {team} hit {goal} at {time}!",
-  "Mean on the outside, festive on the card: {team} hit {goal} at {time}!"
- ]
-};
+var CHEERS=PACK.cheers||{};
 
-function familyEvent(raw){var s=String(raw||'').trim()||'2026 Penoyer Family';s=s.replace(/\s*Christmas Lights\s*$/i,'').trim()||'2026 Penoyer Family';
- var suffix=' Christmas Lights',max=(typeof BingoBoard!=='undefined'&&BingoBoard.EVENT_MAX)||120,nameMax=Math.max(1,max-suffix.length);
+function eventSuffixRe(){var suf=String(pc('event_suffix')||'').trim();return suf?new RegExp('\\s*'+suf.replace(/[.*+?^${}()|[\]\\]/g,'\\$&')+'\\s*$','i'):null}
+function stripEventSuffix(s){var re=eventSuffixRe();return re?String(s).replace(re,''):String(s)}
+function familyEvent(raw){var dflt=pc('event_input_default');var s=String(raw||'').trim()||dflt;s=stripEventSuffix(s).trim()||dflt;
+ var suffix=pc('event_suffix')||'',max=(typeof BingoBoard!=='undefined'&&BingoBoard.EVENT_MAX)||120,nameMax=Math.max(1,max-suffix.length);
  if(typeof BingoBoard!=='undefined'&&BingoBoard.truncateTo)s=BingoBoard.truncateTo(s,nameMax);
  return s+suffix}
-function familyInput(event){return String(event||'').trim().replace(/\s*Christmas Lights\s*$/i,'').trim()||'2026 Penoyer Family'}
-function cardBanner(c){var s=String((c&&c.event)||'2026 Penoyer Family Christmas Lights').trim();if(!/christmas lights/i.test(s))s+=' Christmas Lights';return '🎄 '+s+' 🎄'}
+function familyInput(event){return stripEventSuffix(String(event||'').trim()).trim()||pc('event_input_default')}
+function cardBanner(c){var s=String((c&&c.event)||pc('event_default')).trim();var suf=String(pc('event_suffix')||'').trim();if(suf&&s.toLowerCase().indexOf(suf.toLowerCase())<0)s+=' '+suf;var em=pc('banner_emoji');return em?em+' '+s+' '+em:s}
 function cheerTime(locked){if(!locked)return '';var d=locked.ms!=null?new Date(+locked.ms):locked.iso?new Date(locked.iso):null;return (d&&!isNaN(+d))?fmtShortTime(d):''}
 function cheerFill(tmpl,c,locked){return tmpl.replace(/\{team\}/g,(c&&c.team)||'This team').replace(/\{goal\}/g,(GOALS[c&&c.goal]||GOALS.line).name).replace(/\{time\}/g,cheerTime(locked))}
-function cheerIndex(c,locked){var th=(c&&(S&&S.theme||c.theme))||'sweater',pool=CHEERS[th]||CHEERS.sweater;return hashStr(((c&&c.id)||'')+'|'+(locked&&locked.ms||0)+'|cheer')%pool.length}
-function cheerLine(c,locked){c=c||C;locked=locked||(S&&S.locked);var th=(S&&S.theme)||(c&&c.theme)||'sweater',pool=CHEERS[th]||CHEERS.sweater;return cheerFill(pool[cheerIndex(c,locked)],c,locked)}
+function cheerIndex(c,locked){var th=(c&&(S&&S.theme||c.theme))||packTheme(),pool=CHEERS[th]||CHEERS[packTheme()]||[];return hashStr(((c&&c.id)||'')+'|'+(locked&&locked.ms||0)+'|cheer')%pool.length}
+function cheerLine(c,locked){c=c||C;locked=locked||(S&&S.locked);var th=(S&&S.theme)||(c&&c.theme)||packTheme(),pool=CHEERS[th]||CHEERS[packTheme()]||[];return cheerFill(pool[cheerIndex(c,locked)],c,locked)}
 function claimFooter(){return 'Send this certificate to the group chat to claim it.\nThe official result is the lock-in time on this certificate.\nIf two teams tie, the first certificate image posted in the group chat wins.'}
 
-function shareText(c,locked,test){return (test?'🧪 TEST 🎄 ':'🎄 ')+cheerLine(c,locked)}
+function shareText(c,locked,test){return (test?'🧪 TEST '+pc('share_emoji')+' ':pc('share_emoji')+' ')+cheerLine(c,locked)}
 function certText(){return shareText(C,S&&S.locked,qTestMode())}
 /* Verification links are view-only, so they never carry the card's write token (&wt=). Only the play link from the generator does. */
 function verifyUrl(){var w=marksToStr(S.marks)+'.'+S.locked.ms,p=C.raw||encodeCard(C);return baseUrl()+'#'+cardFrag(C,'')+'&w='+w+'&ws='+sig('w|'+p+'|'+w)}
@@ -369,7 +321,7 @@ function showCert(fresh){if(!S.locked)return;hideToast();document.querySelectorA
  var np=(fresh&&!verifyMode)?'<div class="northpole"><div class="npt">📲 Send it to the group chat</div><div>To claim this bingo, send the certificate now. Official result = the lock-in time. A tie goes to the first certificate image posted in the group chat.</div><button class="btn big pulse" data-act="send" id="btnNorthPole">📲 Send certificate to group chat</button></div>':'';
  var tw=tamper.length?'<div class="tamperwarn">⚠️ MODIFIED CARD: not valid as an official result</div>':'';
  var testb=qTestMode()?'<div class="testbadge">🧪 TEST MODE — not an official finish</div>':'';
- var m=modal(np+tw+testb+'<div class="cert"><div class="seal">🎄</div><div class="ttl">Bingo Claimed!</div><div class="big" style="margin-top:4px">Pending North Pole review</div><div class="sm" style="margin-top:6px">This certifies that</div><div class="tm">'+esc(C.team)+'</div><div class="sm">completed</div><div class="big">🎯 '+esc(GOALS[C.goal].name)+'</div><div class="sm">and locked in at</div><div class="big">'+esc(S.locked.local)+'</div><div class="sm">'+esc(S.locked.iso)+'</div><p class="sm claim">Send this certificate to the group chat to claim it. The official result is the lock-in time above. If two teams tie, the first certificate image posted in the group chat wins.</p><div class="mini">'+mini+'</div><div class="sm">'+esc(C.event)+' · Card ID <b>'+esc(C.id)+'</b></div><div class="festoon">🎅🦌🎄⭐🎁⛄</div></div>'+
+ var m=modal(np+tw+testb+'<div class="cert"><div class="seal">'+esc(pc('cert_seal'))+'</div><div class="ttl">Bingo Claimed!</div><div class="big" style="margin-top:4px">'+esc(pc('cert_pending'))+'</div><div class="sm" style="margin-top:6px">This certifies that</div><div class="tm">'+esc(C.team)+'</div><div class="sm">completed</div><div class="big">🎯 '+esc(GOALS[C.goal].name)+'</div><div class="sm">and locked in at</div><div class="big">'+esc(S.locked.local)+'</div><div class="sm">'+esc(S.locked.iso)+'</div><p class="sm claim">Send this certificate to the group chat to claim it. The official result is the lock-in time above. If two teams tie, the first certificate image posted in the group chat wins.</p><div class="mini">'+mini+'</div><div class="sm">'+esc(C.event)+' · Card ID <b>'+esc(C.id)+'</b></div><div class="festoon">'+esc(pc('cert_festoon'))+'</div></div>'+
  '<div class="row">'+(verifyMode?'':'<button class="btn big" data-act="copyimg" id="btnCopyImg">📋 Copy Image</button>')+'<button class="btn" data-act="close">Close</button></div>',
  function(a,m){if(a==='close')m.remove();else if(a==='send')sendCertToGroup();else if(a==='copyimg')copyCertImage()});
  if(np)m.querySelector('.box').classList.add('fresh');
@@ -389,9 +341,9 @@ async function copyCertImage(){certCanvas().toBlob(async function(blob){var copi
  if(navigator.canShare){try{if(navigator.canShare({files:[f]})){await navigator.share({files:[f],title:'Bingo certificate'});toast('Opened the share sheet — save or send the image from there.',2800);return}}catch(e){if(e&&e.name==='AbortError')return}}
  showImagePreview(blob);toast('Long-press the image to save it.',2800)},'image/png')}
 function showImagePreview(blob){document.querySelectorAll('.imgpreview').forEach(function(x){x.remove()});var u=URL.createObjectURL(blob),d=document.createElement('div');d.className='imgpreview';d.innerHTML='<img alt="Bingo certificate"><p>Long-press the image to save it.</p><button type="button" class="btn big" data-act="close">Close</button>';d.querySelector('img').src=u;d.addEventListener('click',function(e){if(e.target===d||e.target.getAttribute('data-act')==='close'){d.remove();URL.revokeObjectURL(u)}});document.body.appendChild(d)}
-function certCanvas(){var t=(THEMES[S.theme||C.theme]||THEMES.sweater).cert,W=1080,H=1440,cv=document.createElement('canvas');cv.width=W;cv.height=H;var x=cv.getContext('2d');
+function certCanvas(){var t=(THEMES[S.theme||C.theme]||themeOr()).cert,W=1080,H=1440,cv=document.createElement('canvas');cv.width=W;cv.height=H;var x=cv.getContext('2d');
  x.fillStyle=t.bg;x.fillRect(0,0,W,H);
- var bul=(THEMES[S.theme||C.theme]||THEMES.sweater).bulbs;var k=0;
+ var bul=(THEMES[S.theme||C.theme]||themeOr()).bulbs;var k=0;
  function bulb(px,py){x.save();x.shadowColor=bul[k%bul.length];x.shadowBlur=22;x.fillStyle=bul[k%bul.length];x.beginPath();x.ellipse(px,py,13,18,0,0,7);x.fill();x.restore();k++}
  for(var px=40;px<W;px+=60){bulb(px,30);bulb(px,H-30)}for(var py=90;py<H-60;py+=60){bulb(30,py);bulb(W-30,py)}
  function rr(X,Y,w,h,r){x.beginPath();x.moveTo(X+r,Y);x.arcTo(X+w,Y,X+w,Y+h,r);x.arcTo(X+w,Y+h,X,Y+h,r);x.arcTo(X,Y+h,X,Y,r);x.arcTo(X,Y,X+w,Y,r);x.closePath()}
@@ -400,16 +352,16 @@ function certCanvas(){var t=(THEMES[S.theme||C.theme]||THEMES.sweater).cert,W=10
  function txt(s,y,size,col,bold,maxW){x.font=(bold?'900 ':'600 ')+size+'px '+F;var sz=size;while(x.measureText(s).width>(maxW||W-240)&&sz>16){sz-=2;x.font=(bold?'900 ':'600 ')+sz+'px '+F}x.fillStyle=col;x.fillText(s,W/2,y);return sz}
  function wrapTxt(s,y,size,col,bold,maxW,lh){x.font=(bold?'900 ':'600 ')+size+'px '+F;x.fillStyle=col;var words=s.split(' '),line='',yy=y;for(var i=0;i<words.length;i++){var test=line?line+' '+words[i]:words[i];if(x.measureText(test).width>(maxW||W-260)&&line){x.fillText(line,W/2,yy);yy+=lh;line=words[i]}else line=test}if(line){x.fillText(line,W/2,yy);yy+=lh}return yy}
  if(qTestMode())txt('🧪 TEST MODE — not an official finish',136,28,'#c8102e',true);
- txt('🎄',188,90,t.ink,true);txt('BINGO CLAIMED!',292,58,t.acc,true);txt('Pending North Pole review',348,32,t.acc,true);
+ txt(pc('cert_seal'),188,90,t.ink,true);txt('BINGO CLAIMED!',292,58,t.acc,true);txt(pc('cert_pending'),348,32,t.acc,true);
  txt('This certifies that',400,30,t.ink,false);txt(C.team,462,78,t.ink,true);
  txt('completed',524,30,t.ink,false);txt('🎯 '+GOALS[C.goal].name,576,50,t.acc,true);
  txt('and locked in at',626,30,t.ink,false);txt(S.locked.local,676,40,t.ink,true);txt(S.locked.iso,716,26,t.ink,false);
  var after=wrapTxt('Send this certificate to the group chat to claim it. The official result is the lock-in time above. If two teams tie, the first certificate image posted in the group chat wins.',760,26,t.ink,true,W-280,32);
  var cs=60,gx=W/2-cs*2.5-8,gy=Math.min(after+18,880);
  for(var i=0;i<25;i++){var r=Math.floor(i/5),c=i%5;rr(gx+c*(cs+4),gy+r*(cs+4),cs,cs,10);x.fillStyle=S.marks[i]?t.acc:'#ffffff';x.fill();x.lineWidth=3;x.strokeStyle=t.acc2;x.stroke();if(S.marks[i]){x.font='32px '+F;x.fillStyle='#fff';x.fillText('★',gx+c*(cs+4)+cs/2,gy+r*(cs+4)+cs/2+2)}}
- var foot=gy+5*(cs+4)+28;txt('🎅 🦌 🎄 ⭐ 🎁 ⛄',foot,40,t.ink,false);txt(C.event,foot+44,32,t.ink,true);txt('Card ID: '+C.id+'   ·   '+S.marks.filter(Boolean).length+'/25 squares',foot+82,26,t.ink,false);
+ var foot=gy+5*(cs+4)+28;txt(pc('cert_festoon'),foot,40,t.ink,false);txt(C.event,foot+44,32,t.ink,true);txt('Card ID: '+C.id+'   ·   '+S.marks.filter(Boolean).length+'/25 squares',foot+82,26,t.ink,false);
  return cv}
-function showHelp(){var t=THEMES[S.theme||C.theme];modal('<div style="font-size:40px">🚗🎄✨</div><h2>How to Play</h2><div style="text-align:left;font-weight:600;font-size:16px;line-height:1.45"><p>👆 <b>Tap</b> a square when your car spots it.</p><p>👆👆 <b>Double-tap</b> a marked square to un-mark a mistake.</p><p>🎯 Goal: <b>'+esc(GOALS[C.goal].name)+'</b> ('+esc(GOALS[C.goal].desc)+').</p><p>🔒 When you hit the goal, <b>lock in</b> and answer a short Christmas trivia question (15 seconds — no looking it up!). Get it right and your finish time is recorded to the second. A wrong answer or a timeout swaps your most recent square for a new item, and the next lock-in gets a new question.</p><p>💾 Your marks save automatically, so it is OK if the app closes. Just reopen the same link.</p></div><div class="row"><button class="btn big" data-act="ok">Let’s go! 🎅</button></div>',function(a,m){m.remove()}).dataset.soft=1}
+function showHelp(){var t=THEMES[S.theme||C.theme];modal('<div style="font-size:40px">'+esc(pc('help_emoji'))+'</div><h2>How to Play</h2><div style="text-align:left;font-weight:600;font-size:16px;line-height:1.45"><p>👆 <b>Tap</b> a square when your car spots it.</p><p>👆👆 <b>Double-tap</b> a marked square to un-mark a mistake.</p><p>🎯 Goal: <b>'+esc(GOALS[C.goal].name)+'</b> ('+esc(GOALS[C.goal].desc)+').</p><p>🔒 When you hit the goal, <b>lock in</b> and '+pc('help_trivia')+' (15 seconds — no looking it up!). Get it right and your finish time is recorded to the second. A wrong answer or a timeout swaps your most recent square for a new item, and the next lock-in gets a new question.</p><p>💾 Your marks save automatically, so it is OK if the app closes. Just reopen the same link.</p></div><div class="row"><button class="btn big" data-act="ok">'+esc(pc('help_ok'))+'</button></div>',function(a,m){m.remove()}).dataset.soft=1}
 function showMenu(){var th='';THEME_KEYS.forEach(function(k){var cc=THEMES[k].cert;th+='<button data-act="th:'+k+'" class="'+((S.theme||C.theme)===k?'sel':'')+'" style="background:'+cc.bg+';color:'+(k==='wonderland'?'#0d3b66':'#fff')+'">'+THEMES[k].name+'</button>'});
  modal('<h2>🎨 Pick a Theme</h2><div class="themes">'+th+'</div><div class="row"><button class="btn" data-act="help">❓ How to play</button>'+(S.locked?(C.oh?'<button class="btn" data-act="orgreset">🔑 Organizer reset</button>':''):'<button class="btn" data-act="reset">🧹 Reset card</button>')+'<button class="btn big" data-act="close">Done</button></div><p class="hint" style="margin-top:10px">Card ID '+esc(C.id)+' · '+esc(C.team)+(S.locked?'<br>🔒 Locked cards can only be reset by the organizer'+(C.oh?' with the organizer code.':' (no organizer code was set for this card).'):'')+'</p>',
  function(a,m){if(a.indexOf('th:')===0){S.theme=a.slice(3);save();setTheme(S.theme);m.querySelectorAll('.themes button').forEach(function(b){b.classList.toggle('sel',b.dataset.act===a)})}
@@ -441,10 +393,60 @@ function fitText(el,cs,csMax){var t=el.firstChild,em=t.querySelector('.em'),lbl=
  for(var i=0;i<modes.length;i++){if(i===3&&bestF>=good)break;var f=best(modes[i]);if(f>bestF*(modes[i].sh&&!bestM.sh?1.12:1.04)){bestF=f;bestM=modes[i]}if(i===0&&f>=good)break}
  best(bestM);var fs=Math.max(bestF,FONT_FLOOR);t.style.fontSize=fs+'px';el.dataset.fs=fs;el.dataset.fit=bestF>=FONT_FLOOR?'1':'0';
  if(t.scrollWidth>t.clientWidth+1)t.style.overflowWrap='anywhere'}
+
+// =============== Add-on Item Packs (generator search + toggle) ===============
+var addonQuery='';
+function genAddons(){if(!G)return [];if(!Array.isArray(G.addons))G.addons=[];return G.addons}
+function setItemsText(list){$('#gItems').value=list.join('\n');itemCount();readGen()}
+function toggleAddon(id,on){
+  var a=CP.getAddonPack(id);if(!a)return;
+  var cur=genAddons(),list=itemList(),seen={};
+  list.forEach(function(x){seen[x.toLowerCase()]=1});
+  if(on){
+    if(cur.indexOf(id)<0)cur.push(id);
+    (a.items||[]).forEach(function(x){if(!seen[x.toLowerCase()]){seen[x.toLowerCase()]=1;list.push(x)}});
+  }else{
+    G.addons=cur.filter(function(x){return x!==id});
+    var keep={};DEFAULT_ITEMS.forEach(function(x){keep[x.toLowerCase()]=1});
+    genAddons().forEach(function(oid){var o=CP.getAddonPack(oid);(o&&o.items||[]).forEach(function(x){keep[x.toLowerCase()]=1})});
+    var drop={};(a.items||[]).forEach(function(x){if(!keep[x.toLowerCase()])drop[x.toLowerCase()]=1});
+    list=list.filter(function(x){return !drop[x.toLowerCase()]});
+  }
+  setItemsText(list);lsSet('xlb:gen',G);renderAddons();
+}
+function renderAddons(){
+  var box=$('#gAddonResults');if(!box)return;
+  var matches=CP.searchAddonPacks(addonQuery,{packId:PACK.pack_id}),on=genAddons(),h='';
+  matches.forEach(function(a){
+    var active=on.indexOf(a.id)>=0;
+    h+='<label class="addonrow'+(active?' on':'')+'" data-addon="'+esc(a.id)+'"><input type="checkbox" data-addon-toggle="'+esc(a.id)+'"'+(active?' checked':'')+'><span class="addonmeta">'+esc(a.name)+'<small>'+esc(a.region||'')+' · '+(a.items||[]).length+' items'+(active?' · bundled':'')+'</small></span></label>';
+  });
+  if(!matches.length)h='<div class="addonempty">No add-on item packs match “'+esc(addonQuery)+'”.</div>';
+  box.innerHTML=h;
+  var act=$('#gAddonActive');if(act){var pool=CP.resolveItemPool(PACK,on);act.textContent=on.length?('Bundled: '+on.map(function(id){var a=CP.getAddonPack(id);return a?a.name:id}).join(', ')+' · combined pool up to '+pool.length+' items · max '+WORD_CAP+' word/phrase squares per card'):'No add-on packs bundled.'}
+}
+function applyPackChrome(){
+  try{
+    document.title=pc('page_title')||document.title;
+    var mt=$('meta[name=apple-mobile-web-app-title]');if(mt&&pc('app_title_short'))mt.content=pc('app_title_short');
+    document.querySelectorAll('#genGate .gtitle, #gen .gtitle').forEach(function(el){el.textContent=pc('generator_title')});
+    var gs=$('#genGate .gsub');if(gs)gs.textContent=pc('generator_gate_subtitle');
+    var gs2=$('#gen .gsub');if(gs2)gs2.textContent=pc('generator_subtitle');
+    var lab=$('label[for=gEvent]');if(lab)lab.textContent=pc('event_label');
+    var ev=$('#gEvent');if(ev)ev.placeholder=pc('event_placeholder');
+    if(ev&&ev.nextElementSibling&&ev.nextElementSibling.classList.contains('hint'))ev.nextElementSibling.textContent=pc('event_hint',{name:pc('event_placeholder')});
+    var fl=$('#gFree');if(fl&&fl.parentElement){var lbl=fl.parentElement;lbl.childNodes.forEach(function(n){if(n.nodeType===3&&n.textContent.trim())n.textContent=' '+pc('free_label')})}
+    var ih=document.querySelectorAll('#gen .panel h3');ih.forEach(function(h){if(/^2\./.test(h.textContent))h.textContent=pc('items_heading')});
+    var gb=$('#gGen');if(gb)gb.textContent=pc('generate_label');
+    var fh=$('#adminSec .backhint');if(fh&&pc('finale_hint'))fh.textContent=pc('finale_hint');
+    document.body.classList.toggle('pack-no-snow',!!(PACK.effects&&PACK.effects.snow===false));
+    document.body.setAttribute('data-pack',PACK.pack_id);
+  }catch(e){}
+}
 // =============== GENERATOR ===============
-function defaultBase(){try{if(typeof location!=='undefined'&&/^https?:/.test(location.protocol)){return location.href.split('#')[0].split('?')[0]}}catch(e){}return 'https://jtpenoyer.github.io/christmas-lights-bingo/'}
+function defaultBase(){try{if(typeof location!=='undefined'&&/^https?:/.test(location.protocol)){return location.href.split('#')[0].split('?')[0]}}catch(e){}return pc('fallback_base')||''}
 var G,DEFAULT_BASE=defaultBase();
-function genDefaults(){return {event:'2026 Penoyer Family Christmas Lights',teams:'The Penoyers\nTeam Sleigh Bells\nTeam Jingle Jammers',goal:'line',theme:'sweater',free:true,items:DEFAULT_ITEMS.join('\n'),base:'',code:'',cards:[]}}
+function genDefaults(){return {event:pc('event_default'),teams:pc('default_teams'),goal:'line',theme:PACK.default_theme||pc('default_theme')||THEME_KEYS[0],free:true,items:DEFAULT_ITEMS.join('\n'),base:'',code:'',cards:[]}}
 /* Generator password lives only in this variable for the page's lifetime. It is never written to sessionStorage/localStorage; a reload asks again. */
 var ADMIN_PW='';
 function adminPw(){return ADMIN_PW}
@@ -453,15 +455,15 @@ try{sessionStorage.removeItem('xlb:genPw')}catch(e){} /* clear any copy left by 
 function generatorUnlocked(){return !!adminPw()}
 function showGenerator(){if(!generatorUnlocked()){show('genGate');var inp=$('#gPw');if(inp){inp.value='';setTimeout(function(){try{inp.focus()}catch(e){}},50)}return false}show('gen');return true}
 /* The saved generator list may still contain the retired S'mores square; drop it. */
-function dropRetiredItems(s){return String(s||'').split('\n').filter(function(l){return !/s[’']?mores/i.test(l)}).join('\n')}
+function dropRetiredItems(s){return String(s||'').split('\n').filter(function(l){var p=PACK.retired_item_pattern;return !p||!new RegExp(p,'i').test(l)}).join('\n')}
 function teamNamesNow(){return $('#gTeams').value.split('\n').map(function(s){return s.trim()}).filter(Boolean)}
 function fillAdminSelect(){var sel=$('#gAdmin');if(!sel)return;var want=G.adminTeam||'',names=teamNamesNow(),h='<option value="">None</option>';names.forEach(function(n,i){h+='<option value="'+i+'">'+esc(n)+'</option>'});sel.innerHTML=h;var idx=names.indexOf(want);sel.value=idx>=0?String(idx):'';G.adminTeam=idx>=0?want:''}
-function openGen(){if(!showGenerator())return;G=Object.assign(genDefaults(),lsGet('xlb:gen',{}));setTheme(G.theme==='random'?'vacation':G.theme);
+function openGen(){if(!showGenerator())return;G=Object.assign(genDefaults(),lsGet('xlb:gen',{}));setTheme(G.theme==='random'?genTheme():G.theme);
  var gs='',ts='<option value="random">🎲 Different theme per card</option>';Object.keys(GOALS).forEach(function(k){gs+='<option value="'+k+'">'+GOALS[k].name+' — '+GOALS[k].desc+'</option>'});THEME_KEYS.forEach(function(k){ts+='<option value="'+k+'">'+THEMES[k].name+'</option>'});
  $('#gGoal').innerHTML=gs;$('#gTheme').innerHTML=ts;
- if(/^Christmas Lights Bingo( \d{4})?$/.test(G.event||''))G.event=genDefaults().event;$('#gEvent').value=familyInput(G.event);$('#gTeams').value=G.teams;$('#gGoal').value=G.goal;$('#gTheme').value=G.theme;$('#gFree').checked=G.free;G.items=dropRetiredItems(G.items);$('#gItems').value=G.items;fillAdminSelect();if(!G.base)G.base=DEFAULT_BASE;$('#gBase').value=G.base;if($('#gStream'))$('#gStream').value=G.stream||'';if(G.code){G.codeKey=orgKey(G.code);delete G.code;lsSet('xlb:gen',G)}$('#gCode').value='';codeUI();
+ var legacyEv=pc('event_legacy_pattern');if(legacyEv&&new RegExp(legacyEv).test(G.event||''))G.event=genDefaults().event;$('#gEvent').value=familyInput(G.event);$('#gTeams').value=G.teams;$('#gGoal').value=G.goal;$('#gTheme').value=G.theme;$('#gFree').checked=G.free;G.items=dropRetiredItems(G.items);$('#gItems').value=G.items;fillAdminSelect();if(!G.base)G.base=DEFAULT_BASE;$('#gBase').value=G.base;if($('#gStream'))$('#gStream').value=G.stream||'';if(G.code){G.codeKey=orgKey(G.code);delete G.code;lsSet('xlb:gen',G)}$('#gCode').value='';codeUI();
  $('#fileWarn').classList.toggle('hidden',location.protocol!=='file:');
- var ev=$('#gEvent');if(ev)ev.setAttribute('maxlength',String((typeof BingoBoard!=='undefined'&&BingoBoard.EVENT_INPUT_MAX)||60));var hint=$('#gTeamHint');if(hint)hint.textContent='Each name can be up to '+(((typeof BingoBoard!=='undefined'&&BingoBoard.TEAM_MAX)||40))+' characters so it fits on the card and the leaderboard.';itemCount();checkTeams();renderCards()}
+ var ev=$('#gEvent');if(ev)ev.setAttribute('maxlength',String((typeof BingoBoard!=='undefined'&&BingoBoard.EVENT_INPUT_MAX)||60));var hint=$('#gTeamHint');if(hint)hint.textContent='Each name can be up to '+(((typeof BingoBoard!=='undefined'&&BingoBoard.TEAM_MAX)||40))+' characters so it fits on the card and the leaderboard.';itemCount();checkTeams();renderCards();renderAddons()}
 function readGen(){G.event=familyEvent($('#gEvent').value);G.teams=$('#gTeams').value;G.goal=$('#gGoal').value;G.theme=$('#gTheme').value;G.free=$('#gFree').checked;G.items=$('#gItems').value;G.base=$('#gBase').value.trim().split('#')[0];if($('#gStream')){var gs=$('#gStream').value.trim();G.stream=gs&&radioNormalizeUrl(gs)?radioNormalizeUrl(gs):'';if(gs&&!G.stream)toast('📻 Radio stream URL must start with https:// — not added to card links')}var cv=$('#gCode').value.trim();if(cv){G.codeKey=orgKey(cv);$('#gCode').value=''}delete G.code;codeUI();lsSet('xlb:gen',G)}
 function codeUI(){var set=!!(G&&G.codeKey);$('#gCodeState').textContent=set?'✅ Code is set (stored only as a scrambled fingerprint). Type a new code to change it.':'No code set: locked cards can never be reset.';$('#gCode').placeholder=set?'•••• code set ••••':'e.g. rudolph42';$('#gCodeClear').classList.toggle('hidden',!set)}
 function itemList(){var seen={},out=[];$('#gItems').value.split('\n').forEach(function(l){l=l.trim();if(l&&!seen[l.toLowerCase()]){seen[l.toLowerCase()]=1;out.push(l)}});return out}
@@ -470,7 +472,7 @@ function qrInfo(u){try{var q=QR.encode(u,u.length>900?0:1);return {ok:q.version<
 function itemCount(){checkTeams();var items=itemList(),n=items.length,need=$('#gFree').checked?24:25;$('#gCount').textContent=n+' unique items'+(n<need?' — need at least '+need+'!':n<need+8?' (add more for more variety between cards)':' ✔');$('#gCount').style.color=n<need?'#c00':'';
  var w=[],longOnes=items.filter(function(x){return splitEmoji(x).t.length>26});if(longOnes.length)w.push('✂️ '+longOnes.length+' item(s) are long and will be tiny on phones: '+longOnes.slice(0,3).map(function(x){return '“'+x+'”'}).join(', ')+'. Try 26 characters or fewer.');
  if(n>=need){var cost=function(x){return DEFAULT_ITEMS.indexOf(x)>=0?2:new TextEncoder().encode(x).length+3},worst=items.slice().sort(function(x,y){return cost(y)-cost(x)}).slice(0,need);
-  var u=cardUrl({id:'XXXXX',event:$('#gEvent').value.trim(),team:((typeof BingoBoard!=='undefined'&&BingoBoard.truncateTo)?BingoBoard.truncateTo('W'.repeat(((typeof BingoBoard!=='undefined'&&BingoBoard.TEAM_MAX)||40)),((typeof BingoBoard!=='undefined'&&BingoBoard.TEAM_MAX)||40)):'WWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWW'),goal:'line',theme:'sweater',free:true,items:worst,ct:Date.now(),oh:($('#gCode').value.trim()||G.codeKey)?'xxxxxxxxxx':''},$('#gBase').value.trim().split('#')[0]||DEFAULT_BASE),qi=qrInfo(u);
+  var u=cardUrl({id:'XXXXX',event:$('#gEvent').value.trim(),team:((typeof BingoBoard!=='undefined'&&BingoBoard.truncateTo)?BingoBoard.truncateTo('W'.repeat(((typeof BingoBoard!=='undefined'&&BingoBoard.TEAM_MAX)||40)),((typeof BingoBoard!=='undefined'&&BingoBoard.TEAM_MAX)||40)):'WWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWW'),goal:'line',theme:packTheme(),free:true,items:worst,ct:Date.now(),oh:($('#gCode').value.trim()||G.codeKey)?'xxxxxxxxxx':''},$('#gBase').value.trim().split('#')[0]||DEFAULT_BASE),qi=qrInfo(u);
   if(!qi.ok)w.push('🔳 Custom items make card links up to ~'+qi.len+' characters. '+(qi.tooLong?'That is too long for a QR code.':'QR codes will be very dense and may not scan.')+' Share/Copy links still work. To fix, use shorter items or more of the built-in ones (those are stored as tiny numbers).')}
  $('#gItemWarn').classList.toggle('hidden',!w.length);$('#gItemWarn').innerHTML=w.map(esc).join('<br>')}
 function teamLines(raw){return String(raw==null?($('#gTeams')?$('#gTeams').value:''):raw).split('\n').map(function(x){return x.trim()}).filter(Boolean)}
@@ -498,6 +500,8 @@ function sha256HexStr(t){var b=sha256(new TextEncoder().encode(String(t||''))),i
 async function generate(){readGen();var gErr=$('#gGenErr');if(gErr){gErr.classList.add('hidden');gErr.textContent=''}var items=itemList(),need=G.free?24:25;if(items.length<need){alert('Please enter at least '+need+' unique items (you have '+items.length+').');return}
  if(!checkTeams()){toast('Shorten the team names that are over '+(((typeof BingoBoard!=='undefined'&&BingoBoard.TEAM_MAX)||40))+' characters, or tap Trim.',3200);return}
  var teams=G.teams.split('\n').map(function(s){return s.trim()}).filter(Boolean);if(!teams.length){alert('Add at least one team / vehicle name.');return}
+ EVENT_CONFIG=CP.createEventConfig({event_id:G.event,pack_id:PACK.pack_id,addon_ids:G.addons||[],max_cards:EVENT_CONFIG.max_cards,stream_url:G.stream||''});
+ if(CP.exceedsMaxCards(EVENT_CONFIG,teams.length)){var mx='This event allows at most '+EVENT_CONFIG.max_cards+' cards (you have '+teams.length+' teams).';toast('⚠️ '+mx,3600);var ge=$('#gGenErr');if(ge){ge.classList.remove('hidden');ge.textContent='⚠️ '+mx}return}
  if(typeof BingoBoard!=='undefined'&&BingoBoard.activeProvider()==='supabase'&&!adminPw()){toast('Enter the generator password first.');showGenerator();return}
  if(typeof BingoBoard!=='undefined'&&BingoBoard.eventCardCount){
    /* Fail closed: if we cannot read how many cards this event already has,
@@ -534,7 +538,7 @@ function renderCards(){var p=$('#cardsPanel');if(!G.cards||!G.cards.length){p.cl
 function adminTokOk(t){return /^[0-9a-f]{32}$/.test(String(t||''))}
 function radioLinkExtra(){var u=radioNormalizeUrl(G&&G.stream);return u?'&stream='+encodeURIComponent(u):''}
 function linkFor(c){var u=cardUrl(c,G.base||DEFAULT_BASE);return ((c&&adminTokOk(c.at))?u+'&at='+c.at:u)+radioLinkExtra()}
-function inviteText(c){return '🎄 Your '+c.event+' card for '+c.team+'! Goal: '+GOALS[c.goal].name+'. Tap to open (one card per car, keep this link):'}
+function inviteText(c){return pc('invite_emoji')+' Your '+c.event+' card for '+c.team+'! Goal: '+GOALS[c.goal].name+'. Tap to open (one card per car, keep this link):'}
 function genAction(a,i){var c=G.cards[i];
  if(a==='share')shareOrCopy({title:c.event+' – '+c.team,text:inviteText(c),url:linkFor(c)});
  else if(a==='copy')copyText(linkFor(c)).then(function(ok){toast(ok?'📋 Link copied for '+c.team:'Copy failed')});
@@ -542,7 +546,7 @@ function genAction(a,i){var c=G.cards[i];
  else if(a==='opentest')location.hash=cardFrag(c,c.wtTest)+'&qtest=1'+(adminTokOk(c.atTest)?'&at='+c.atTest:'')+radioLinkExtra();
  else if(a==='qr'){var u=linkFor(c),svg;var qi=qrInfo(u);try{svg=QR.svg(u,{ecl:u.length>900?0:1})+(qi.ok?'':'<p class="qrwarn">⚠️ This QR is very dense ('+qi.len+' characters) and may not scan. Use Share instead.</p>')}catch(e){svg='<p class="qrwarn">⚠️ Link too long for a QR code ('+u.length+' characters). Use Share instead.</p>'}
   modal('<h2 style="font-size:28px">'+esc(c.team)+'</h2><p class="hint">Scan with the phone camera to open this card</p><div class="qrbox">'+svg+'</div><div class="row"><button class="btn big" data-act="close">Done</button></div>',function(a,m){m.remove()}).dataset.soft=1}}
-async function shareAll(){var t='🎄 '+G.event+' cards (one per car, each family taps their own link):\n\n'+G.cards.map(function(c){return c.team+':\n'+linkFor(c)}).join('\n\n');
+async function shareAll(){var t=pc('share_all_emoji')+' '+G.event+' cards (one per car, each family taps their own link):\n\n'+G.cards.map(function(c){return c.team+':\n'+linkFor(c)}).join('\n\n');
  if(navigator.share){try{await navigator.share({title:G.event,text:t});return}catch(e){if(e.name==='AbortError')return}}var ok=await copyText(t);toast(ok?'📋 All links copied!':'Copy failed')}
 
 
@@ -623,11 +627,11 @@ function setupFinaleForCard(){
 }
 function skipFinalePrompt(){
   if(!adminCardEligible()||finaleTriggered||finaleBusy)return;
-  modal('<div style="font-size:40px">⏭️🎅</div><h2>Skip to Finale?</h2><p style="font-weight:700">This will cue DJ Santa’s finale right away for everyone listening. Only use it if the game is ending early.</p><div class="row"><button class="btn big" data-act="next" id="btnFinaleNext">Continue</button><button class="btn" data-act="no">Cancel</button></div>',
+  modal('<div style="font-size:40px">'+esc(pc('finale_emoji'))+'</div><h2>Skip to Finale?</h2><p style="font-weight:700">This will cue '+esc(pc('finale_dj'))+'’s finale right away for everyone listening. Only use it if the game is ending early.</p><div class="row"><button class="btn big" data-act="next" id="btnFinaleNext">Continue</button><button class="btn" data-act="no">Cancel</button></div>',
   function(a,m){
     m.remove();
     if(a!=='next')return;
-    modal('<div style="font-size:40px">⚠️</div><h2>Are you sure?</h2><p style="font-weight:700">Confirm once more: DJ Santa’s finale will be triggered immediately. This cannot be undone from the card.</p><div class="row"><button class="btn big" data-act="yes" id="btnFinaleConfirm">⏭️ Yes, skip to finale</button><button class="btn" data-act="no">Cancel</button></div>',
+    modal('<div style="font-size:40px">⚠️</div><h2>Are you sure?</h2><p style="font-weight:700">Confirm once more: '+esc(pc('finale_dj'))+'’s finale will be triggered immediately. This cannot be undone from the card.</p><div class="row"><button class="btn big" data-act="yes" id="btnFinaleConfirm">⏭️ Yes, skip to finale</button><button class="btn" data-act="no">Cancel</button></div>',
     async function(a2,m2){
       m2.remove();
       if(a2!=='yes')return;
@@ -644,7 +648,7 @@ async function doSkipToFinale(){
   finaleBusy=false;
   if(r&&r.ok&&r.data&&r.data.triggered){
     finaleTriggered=true;renderFinaleButton();
-    toast(r.data.already_triggered?'✅ Finale was already triggered.':'✅ Finale triggered — DJ Santa is cued!',3200);
+    toast(r.data.already_triggered?'✅ Finale was already triggered.':'✅ Finale triggered — '+esc(pc('finale_dj'))+' is cued!',3200);
   }else{
     renderFinaleButton();
     if(r&&(r.status===401||r.status===403))toast('⛔ This admin link is not authorized to skip to the finale.',3600);
@@ -739,7 +743,7 @@ function openEmbeddedPreview(id){
   for(i=0;i<25;i++){
     var isFree=free&&i===12,isFilled=!!marks[i]||isFree,isWin=!!winSet[i]&&isFilled;
     var ccls='lb-cell'+(isFilled?' filled':'')+(isFree?' free':'')+(isWin?' win':'');
-    if(reveal){cellsHtml+='<div class="'+ccls+'" data-cell="'+i+'">'+(isFree?'⭐ FREE':embEsc(labels[i]||''))+'</div>'}
+    if(reveal){cellsHtml+='<div class="'+ccls+'" data-cell="'+i+'">'+(isFree?esc(pc('free_icon'))+' '+esc(pc('free_text')):embEsc(labels[i]||''))+'</div>'}
     else{cellsHtml+='<div class="'+ccls+'" data-cell="'+i+'">'+(isFree?'⭐':'')+'</div>'}
   }
   var status=r.locked?('🏆 Locked in'+(r.lockMs?' at '+embEsc(B.fmtClock(r.lockMs,true)):'')):('⬜ '+r.needed+' square'+(r.needed===1?'':'s')+' needed');
@@ -788,15 +792,8 @@ var radio={url:'',wanted:false,live:false,attempt:0,reconnects:0,retry:null,watc
 function radioNormalizeUrl(raw){var s=String(raw||'').trim();if(!s)return '';try{var u=new URL(s);if(u.protocol==='https:'||u.protocol==='http:')return u.href}catch(e){}return ''}
 function radioParamFrom(str,sep){var out='';String(str||'').split(sep).forEach(function(p){if(p.indexOf('stream=')===0){try{out=decodeURIComponent(p.slice(7).replace(/\+/g,'%20'))}catch(e){out=p.slice(7)}}});return out}
 function resolveRadioUrl(){
-  var q='',hsh='';
-  try{q=new URLSearchParams(location.search).get('stream')||''}catch(e){}
-  hsh=radioParamFrom(location.hash.slice(1),'&');
-  var fromLink=radioNormalizeUrl(q)||radioNormalizeUrl(hsh);
-  if(fromLink){try{localStorage.setItem(RADIO_LS_KEY,fromLink)}catch(e){}return fromLink}
-  var saved='';try{saved=localStorage.getItem(RADIO_LS_KEY)||''}catch(e){}
-  saved=radioNormalizeUrl(saved);if(saved)return saved;
-  try{if(typeof BOARD_CONFIG!=='undefined'&&BOARD_CONFIG&&BOARD_CONFIG.radioStreamUrl)return radioNormalizeUrl(BOARD_CONFIG.radioStreamUrl)}catch(e){}
-  return '';
+  var cfg=CP.resolveEventConfig({stream_url:EVENT_CONFIG&&EVENT_CONFIG.stream_url});
+  return cfg.stream_url||'';
 }
 function radioAudio(){return document.getElementById('radioAudio')}
 function radioCacheBust(url){var sep=url.indexOf('?')===-1?'?':(url.slice(-1)==='?'||url.slice(-1)==='&'?'':'&');return url+sep+'t='+Date.now()}
@@ -807,7 +804,7 @@ function radioMediaState(s){if('mediaSession' in navigator){try{navigator.mediaS
 var RADIO_ART='data:image/svg+xml;charset=utf-8,'+encodeURIComponent('<svg xmlns="http://www.w3.org/2000/svg" width="512" height="512" viewBox="0 0 512 512"><rect width="512" height="512" rx="64" fill="#0f3d22"/><circle cx="256" cy="270" r="170" fill="#14532d"/><polygon points="256,90 350,250 162,250" fill="#1f8a4c"/><polygon points="256,160 380,340 132,340" fill="#27a85e"/><polygon points="256,230 410,430 102,430" fill="#2ecc71"/><rect x="232" y="420" width="48" height="50" fill="#7a4a1e"/><polygon points="256,40 268,68 298,70 275,89 283,118 256,102 229,118 237,89 214,70 244,68" fill="#f5c542"/></svg>');
 function setupRadioMediaSession(){
   if(!('mediaSession' in navigator))return;
-  try{navigator.mediaSession.metadata=new MediaMetadata({title:'Christmas Lights Bingo Radio',artist:'DJ Santa & The Elf King',album:'Christmas Lights Bingo',artwork:[{src:RADIO_ART,sizes:'512x512',type:'image/svg+xml'}]})}catch(e){}
+  try{navigator.mediaSession.metadata=new MediaMetadata({title:pc('radio_title'),artist:pc('radio_artist'),album:pc('radio_album'),artwork:[{src:RADIO_ART,sizes:'512x512',type:'image/svg+xml'}]})}catch(e){}
   var handlers={play:function(){radioStart()},pause:function(){radioStop()},stop:function(){radioStop()}};
   Object.keys(handlers).forEach(function(k){try{navigator.mediaSession.setActionHandler(k,handlers[k])}catch(e){}});
 }
@@ -928,7 +925,7 @@ function route(){var h=location.hash.slice(1),params={};h.split('&').forEach(fun
    var ts=+ww[1];if(!(ts>0)||(c.ct&&ts<c.ct-300000)||ts>Date.now()+300000)probs.push('The lock-in time is impossible for this card.')}
   openCard(c,v,probs);commit.wasWin=!!goalResult();return}catch(e){console.error(e);alert('Sorry, this bingo card link looks broken or incomplete. Ask the organizer to resend it.')}}
  adminTok='';stopCardSync();C=null;resetCardFlip();renderSyncHealth('');renderFinaleButton();renderRadio();try{if(typeof BingoBoard!=='undefined'&&BingoBoard.setActiveCard)BingoBoard.setActiveCard(null)}catch(e){}document.body.classList.remove('test-mode');var tb=$('#testBanner');if(tb){tb.classList.add('hidden');tb.textContent=''}openGen()}
-function iconize(){try{var cv=document.createElement('canvas');cv.width=cv.height=180;var x=cv.getContext('2d');var g=x.createLinearGradient(0,0,0,180);g.addColorStop(0,'#d4142a');g.addColorStop(1,'#7d0b14');x.fillStyle=g;x.fillRect(0,0,180,180);x.font='110px serif';x.textAlign='center';x.textBaseline='middle';x.fillText('🎄',90,96);
+function iconize(){try{var cv=document.createElement('canvas');cv.width=cv.height=180;var x=cv.getContext('2d');var g=x.createLinearGradient(0,0,0,180);g.addColorStop(0,'#d4142a');g.addColorStop(1,'#7d0b14');x.fillStyle=g;x.fillRect(0,0,180,180);x.font='110px serif';x.textAlign='center';x.textBaseline='middle';x.fillText(pc('icon_emoji'),90,96);
  var l=document.createElement('link');l.rel='apple-touch-icon';l.href=cv.toDataURL();document.head.appendChild(l);var l2=document.createElement('link');l2.rel='icon';l2.href=l.href;document.head.appendChild(l2)}catch(e){}}
 // wire up
 document.addEventListener('DOMContentLoaded',function(){
@@ -946,14 +943,16 @@ document.addEventListener('DOMContentLoaded',function(){
  var gWipe=$('#gWipeAll');if(gWipe)gWipe.addEventListener('click',wipeAllPrompt);
  $('#gGen').addEventListener('click',function(){generate()});
  $('#gTeams').addEventListener('input',function(){fillAdminSelect()});
- if($('#gAdmin'))$('#gAdmin').addEventListener('change',function(){var names=teamNamesNow(),v=this.value;G.adminTeam=(v!==''&&names[+v])?names[+v]:'';lsSet('xlb:gen',G)});$('#gReset').addEventListener('click',function(){if(confirm('Replace the item list with the default list?')){$('#gItems').value=DEFAULT_ITEMS.join('\n');itemCount();readGen()}});
+ if($('#gAdmin'))$('#gAdmin').addEventListener('change',function(){var names=teamNamesNow(),v=this.value;G.adminTeam=(v!==''&&names[+v])?names[+v]:'';lsSet('xlb:gen',G)});$('#gReset').addEventListener('click',function(){if(confirm('Replace the item list with the default list?')){G.addons=[];$('#gItems').value=DEFAULT_ITEMS.join('\n');renderAddons();itemCount();readGen()}});
  $('#gItems').addEventListener('input',itemCount);$('#gCode').addEventListener('change',function(){readGen();itemCount()});$('#gCodeClear').addEventListener('click',function(){delete G.codeKey;$('#gCode').value='';lsSet('xlb:gen',G);codeUI();itemCount();toast('Organizer code removed for new cards')});$('#gFree').addEventListener('change',function(){itemCount();readGen()});
- ['#gEvent','#gTeams','#gGoal','#gTheme','#gBase','#gItems'].forEach(function(s){$(s).addEventListener('change',function(){readGen();if(s==='#gTheme')setTheme(G.theme==='random'?'vacation':G.theme);if(s==='#gTeams'||s==='#gEvent')checkTeams()})});
+ ['#gEvent','#gTeams','#gGoal','#gTheme','#gBase','#gItems'].forEach(function(s){$(s).addEventListener('change',function(){readGen();if(s==='#gTheme')setTheme(G.theme==='random'?genTheme():G.theme);if(s==='#gTeams'||s==='#gEvent')checkTeams()})});
  var gTeams=$('#gTeams');if(gTeams)gTeams.addEventListener('input',checkTeams);
  var gTeamWarn=$('#gTeamWarn');if(gTeamWarn)gTeamWarn.addEventListener('click',function(e){if(e.target&&e.target.closest&&e.target.closest('#gTeamTrim'))trimTeams()});
  $('#cardList').addEventListener('click',function(e){var b=e.target.closest('[data-gact]');if(b)genAction(b.dataset.gact,+b.dataset.i)});
  $('#gShareAll').addEventListener('click',shareAll);
- $('#gPreview').addEventListener('click',function(){readGen();if(!checkTeams()){toast('Shorten the team names that are over '+(((typeof BingoBoard!=='undefined'&&BingoBoard.TEAM_MAX)||40))+' characters, or tap Trim.',3200);return}var items=itemList(),need=G.free?24:25;if(items.length<need)return alert('Need '+need+' items');location.hash=cardFrag({ct:Date.now(),id:'DEMO'+rid(2),event:G.event,team:'Preview Team',goal:G.goal,theme:G.theme==='random'?'vacation':G.theme,free:G.free,items:items.slice(0,need),q:QBANK.length?Math.floor(Math.random()*QBANK.length):0})});
+ applyPackChrome();
+ var ads=$('#gAddonSearch');if(ads){ads.addEventListener('input',function(){addonQuery=ads.value;renderAddons()});$('#gAddonResults').addEventListener('change',function(e){var t=e.target;if(t&&t.getAttribute('data-addon-toggle'))toggleAddon(t.getAttribute('data-addon-toggle'),t.checked)})}
+ $('#gPreview').addEventListener('click',function(){readGen();if(!checkTeams()){toast('Shorten the team names that are over '+(((typeof BingoBoard!=='undefined'&&BingoBoard.TEAM_MAX)||40))+' characters, or tap Trim.',3200);return}var items=itemList(),need=G.free?24:25;if(items.length<need)return alert('Need '+need+' items');location.hash=cardFrag({ct:Date.now(),id:'DEMO'+rid(2),event:G.event,team:'Preview Team',goal:G.goal,theme:G.theme==='random'?genTheme():G.theme,free:G.free,items:items.slice(0,need),q:QBANK.length?Math.floor(Math.random()*QBANK.length):0})});
  var rt;function relayout(){clearTimeout(rt);rt=setTimeout(function(){buildLights();layoutCard()},60)}
  addEventListener('resize',relayout);addEventListener('orientationchange',relayout);if(window.visualViewport)visualViewport.addEventListener('resize',relayout);
  addEventListener('hashchange',route);
@@ -963,7 +962,7 @@ document.addEventListener('DOMContentLoaded',function(){
  iconize();initSyncHealth();initFlipCard();initRadio();if($('#btnFinale'))$('#btnFinale').addEventListener('click',skipFinalePrompt);route();
  if(document.fonts&&document.fonts.ready)document.fonts.ready.then(layoutCard);
 });
-window.__bingo={get state(){return S},get card(){return C},layoutCard:layoutCard,setTheme:setTheme,GOALS:GOALS,encodeCard:encodeCard,decodeCard:decodeCard,cardFrag:cardFrag,linkFor:linkFor,sig:sig,hmacHex:hmacHex,smsHref:smsHref,orgHash:orgHash,orgKey:orgKey,qrInfo:qrInfo,DEFAULT_ITEMS:DEFAULT_ITEMS,
+window.__bingo={eventConfig:function(){return EVENT_CONFIG},activePack:function(){return PACK},renderAddons:renderAddons,toggleAddon:toggleAddon,get state(){return S},get card(){return C},layoutCard:layoutCard,setTheme:setTheme,GOALS:GOALS,encodeCard:encodeCard,decodeCard:decodeCard,cardFrag:cardFrag,linkFor:linkFor,sig:sig,hmacHex:hmacHex,smsHref:smsHref,orgHash:orgHash,orgKey:orgKey,qrInfo:qrInfo,DEFAULT_ITEMS:DEFAULT_ITEMS,
  qCount:function(){return QBANK.length},qBankScan:function(){var n=QBANK.length,bad=0,curly=0,ellip=0,acute=0,legacy=0,i,blob,reBad=/â|\uFFFD/;
   for(i=0;i<n;i++){blob=[QBANK[i].q,QBANK[i].a].concat(QBANK[i].d||[]).join("\n");
    if(reBad.test(blob)||blob.indexOf("\uFFFD")>=0)bad++;
