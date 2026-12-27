@@ -577,7 +577,7 @@ function wipeAllPrompt(){
 
 
 // =============== M3: sync-health indicator & admin Skip to Finale ===============
-var SYNC_LABELS={live:'🟢 Live',syncing:'🟡 Syncing…',offline:'🔴 Offline — marks stay saved on this phone',reconnecting:'🟠 Reconnecting…'};
+var SYNC_LABELS={live:'Card Live',syncing:'Card Syncing…',offline:'Card Offline',reconnecting:'Card Reconnecting…'};
 var syncHealthState='';
 function renderSyncHealth(state){
   var hide=!C||verifyMode||(tamper&&tamper.length)||!state;
@@ -654,7 +654,7 @@ async function doSkipToFinale(){
 
 
 // =============== Flip card: front (card) <-> back (Info: leaderboard, radio, sync, admin, theme, help) ===============
-var cardFlipped=false,embLbSub=null,embLbRows=[],embLbKey='';
+var cardFlipped=false,embLbSub=null,embLbRows=[],embLbKey='',embLbStatus=null;
 function setCardFlipped(on){
   var scene=$('#flipScene');if(!scene)return;
   cardFlipped=!!on;
@@ -673,9 +673,10 @@ function renderEmbeddedLeaderboard(rows,provider,err){
   var test=qTestMode(),h='';
   if(test)h+='<div class="board-flag test">🧪 TEST BOARD — dummy cards only; not the official event board</div>';
   if(provider==='demo')h+='<div class="board-flag demo">🎭 DEMO MODE — this board is simulated on this device until a live database is connected</div>';
-  else if(!err)h+='<div class="board-flag live">🔴 LIVE</div>';
-  if(err)h+='<div class="board-flag offline">⏸️ Could not reach the database — showing the last view if we have one</div>';
+  h+=B.boardStatusHtml(embLbStatus);
+  if(err&&embLbStatus.lastSuccessAt)h+='<div class="board-flag note">⏸️ Could not reach the database — showing the last view if we have one</div>';
   if(fl)fl.innerHTML=h;
+  if(err&&embLbStatus.lastSuccessAt&&embLbRows.length)rows=embLbRows;
   if(!rows||!rows.length){embLbRows=[];box.innerHTML='<div class="board-empty">'+(err?'The board is temporarily unavailable.':'No teams have reported yet. Marks on a card show up here within a minute.')+'</div>';return}
   embLbRows=rows.slice();
   box.innerHTML=rows.map(function(r){
@@ -692,7 +693,7 @@ function renderEmbeddedLeaderboard(rows,provider,err){
       +'<div class="lb-marked">'+r.marked+' square'+(r.marked===1?'':'s')+' marked</div>'
       +'<div class="lb-tap-hint">'+hint+'</div></div></article>';
   }).join('');
-  var u=$('#embLbUpdated');if(u)u.textContent='Tap any team to preview their 5×5 grid — shaded while playing, revealed once locked in.'+(err?'':' Updated '+B.fmtClock(Date.now(),false)+'.');
+  var u=$('#embLbUpdated');if(u)u.textContent='Tap any team to preview their 5×5 grid — shaded while playing, revealed once locked in.';
 }
 /* Same read-only preview modal as leaderboard.html (white/green shaded pre-lock, labels after lock-in). */
 function openEmbeddedPreview(id){
@@ -727,13 +728,15 @@ function openEmbeddedPreview(id){
   m.addEventListener('click',function(e){if(e.target===m||e.target.closest('[data-act="close"]'))m.remove()});
   document.body.appendChild(m);
 }
+function renderEmbeddedFlagsOnly(){var fl=$('#embLbFlags'),B=window.BingoBoard;if(!fl||!B||!B.boardStatusHtml)return;fl.innerHTML=(qTestMode()?'<div class="board-flag test">🧪 TEST BOARD — dummy cards only; not the official event board</div>':'')+B.boardStatusHtml(embLbStatus)}
 function stopEmbeddedLeaderboard(){if(embLbSub){try{embLbSub()}catch(e){}}embLbSub=null;embLbKey=''}
 function startEmbeddedLeaderboard(){
   if(typeof BingoBoard==='undefined'||!BingoBoard.subscribe||!C)return;
   var key=C.event+'|'+(qTestMode()?1:0);
   if(embLbSub&&embLbKey===key){if(embLbSub.refresh)embLbSub.refresh();return}
   stopEmbeddedLeaderboard();embLbKey=key;
-  embLbSub=BingoBoard.subscribe(C.event,qTestMode(),function(rows,provider,err){renderEmbeddedLeaderboard(rows,provider,err)});
+  embLbStatus=BingoBoard.boardStatusInit();embLbRows=[];renderEmbeddedFlagsOnly();
+  embLbSub=BingoBoard.subscribe(C.event,qTestMode(),function(rows,provider,err){BingoBoard.boardStatusNote(embLbStatus,!err);renderEmbeddedLeaderboard(rows,provider,err)});
 }
 function initFlipCard(){
   var info=$('#btnInfo'),back=$('#btnBackToCard');
@@ -845,8 +848,9 @@ function wireRadioAudio(){
   window.addEventListener('online',function(){if(!radio.wanted)return;if(radio.live&&a.readyState>=3&&!a.paused)return;radioClearTimers();radio.attempt=0;radio.reconnects++;radioConnect(true)});
   document.addEventListener('visibilitychange',function(){if(document.visibilityState==='visible'&&radio.wanted&&!radio.live&&!radio.retry&&!radio.connectT&&a.paused)radioScheduleReconnect('visible & not live')});
 }
-var RADIO_PILL={off:['🔇','Radio off'],nostream:['🔇','No radio stream configured'],connecting:['📻…','Radio connecting'],live:['🔊','Radio live'],buffering:['🔊…','Radio buffering'],reconnecting:['🔊…','Radio reconnecting'],offline:['🔇','Radio offline — will reconnect']};
-var RADIO_BTN={off:'🔇 Radio: Off — Tap to Listen',nostream:'🔇 No stream configured',connecting:'⏳ Radio: Connecting…',live:'🔊 Radio: Live — Tap to Mute/Stop',buffering:'🔊 Radio: Buffering… — Tap to Stop',reconnecting:'🟠 Radio: Reconnecting… — Tap to Stop',offline:'🔴 Radio: Offline — Tap to Stop'};
+var RADIO_PILL={off:['🔇','Radio off'],nostream:['🔇','No radio stream configured'],connecting:['🔈','Radio connecting'],live:['🔊','Radio live'],buffering:['🔈','Radio buffering'],reconnecting:['🔈','Radio reconnecting'],offline:['🔇','Radio offline — will reconnect']};
+var RADIO_PILL_TEXT={off:'Radio Off',nostream:'Radio Off',connecting:'Radio Connecting…',live:'Radio Playing',buffering:'Radio Connecting…',reconnecting:'Radio Reconnecting…',offline:'Radio Offline'};
+var RADIO_BTN={off:'🔇 Radio Off — Tap to Listen',nostream:'🔇 Radio Off — no stream configured',connecting:'🔈 Radio Connecting…',live:'🔊 Radio Playing — Tap to Stop',buffering:'🔈 Radio Connecting… — buffering',reconnecting:'🔈 Radio Reconnecting…',offline:'🔇 Radio Offline — Tap to Stop'};
 function renderRadio(){
   var pill=$('#radioPill'),btn=$('#btnRadioToggle');
   var s=radio.url?radio.state:'nostream';
@@ -856,8 +860,9 @@ function renderRadio(){
     pill.classList.toggle('hidden',hidePill);
     if(pill.getAttribute('data-state')!==s)pill.setAttribute('data-state',s);
     var pp=RADIO_PILL[s]||RADIO_PILL.off;
-    if(pill.textContent!==pp[0])pill.textContent=pp[0];
-    pill.setAttribute('aria-label',pp[1]);pill.title=pp[1];
+    var ic=$('.rpicon',pill);if(ic){if(ic.textContent!==pp[0])ic.textContent=pp[0]}else if(pill.textContent!==pp[0])pill.textContent=pp[0];
+    var rt=$('.rptext',pill),rlabel=RADIO_PILL_TEXT[s]||RADIO_PILL_TEXT.off;if(rt&&rt.textContent!==rlabel)rt.textContent=rlabel;
+    pill.setAttribute('aria-label',(pp[0]?pp[0]+' ':'')+rlabel);pill.title=(pp[0]?pp[0]+' ':'')+rlabel+(s==='nostream'?' (no stream configured)':'');
   }
   if(btn){
     if(btn.getAttribute('data-state')!==s)btn.setAttribute('data-state',s);
@@ -938,5 +943,5 @@ window.__bingo={get state(){return S},get card(){return C},layoutCard:layoutCard
   return {n:bank.length,test:qTestMode(),attempt:k,start:C&&C.q,idx:idx,wrapped:k>=n,label:lab}},
  get qIndex(){return C&&C.q},qTestMode:qTestMode,stateKey:function(){return C?stateKey():''},get qAttempt(){return S&&S.qAttempt},get qLeft(){return qLeft()},
  startTrivia:startTrivia,forceTimeout:function(){if(S){S.qStart=Date.now()-Q_SECS*1000-50;save()}clearQTimer();document.querySelectorAll('.modal').forEach(function(x){x.remove()});promptOpen=false;qPromptOpen=false;failTrivia('time')},
- simulateClose:function(){if(S){S.qClosed=true;save()}sessionQ(false)},CHEERS:CHEERS,cheerLine:cheerLine,cheerIndex:cheerIndex,cheerFill:cheerFill,cardBanner:cardBanner,familyEvent:familyEvent,familyInput:familyInput,certText:certText,shareText:shareText,fmtShortTime:fmtShortTime,fmtLocal:fmtLocal,fmtUtc:fmtUtc,cheerTime:cheerTime,adminPw:function(){return !!adminPw()},defaultBase:defaultBase,verifyUrl:verifyUrl,certCanvas:certCanvas,claimFooter:claimFooter,copyCertImage:copyCertImage,sendCertToGroup:sendCertToGroup,queueBoardReport:queueBoardReport,boardWriteKey:boardWriteKey,openLeaderboard:openLeaderboard,squaresNeeded:function(g,m){return (typeof BingoBoard!=='undefined')?BingoBoard.squaresNeeded(g,m):null},checkTeams:checkTeams,trimTeams:trimTeams,teamLines:teamLines,generate:generate,lockAdmin:function(){setAdminPw('')},isPrimaryDevice:isPrimaryDevice,radioState:function(){var a=radioAudio();return {url:radio.url,wanted:radio.wanted,live:radio.live,state:radio.state,attempt:radio.attempt,reconnects:radio.reconnects,paused:a?a.paused:null,src:a?(a.getAttribute('src')||''):''}},setCardFlipped:setCardFlipped,isCardFlipped:function(){return cardFlipped},WORD_ITEMS:WORD_ITEMS,WORD_CAP:WORD_CAP,isWordItem:isWordItem,pickBalanced:pickBalanced,LEGACY_DEFAULT_ITEMS:LEGACY_DEFAULT_ITEMS,adminTok:function(){return adminTok},getRemotePrimary:function(){return remotePrimary},refreshCardState:function(){return cardSyncSub?cardSyncSub.refresh():Promise.resolve()},applyRemoteState:applyRemoteState};
+ simulateClose:function(){if(S){S.qClosed=true;save()}sessionQ(false)},CHEERS:CHEERS,cheerLine:cheerLine,cheerIndex:cheerIndex,cheerFill:cheerFill,cardBanner:cardBanner,familyEvent:familyEvent,familyInput:familyInput,certText:certText,shareText:shareText,fmtShortTime:fmtShortTime,fmtLocal:fmtLocal,fmtUtc:fmtUtc,cheerTime:cheerTime,adminPw:function(){return !!adminPw()},defaultBase:defaultBase,verifyUrl:verifyUrl,certCanvas:certCanvas,claimFooter:claimFooter,copyCertImage:copyCertImage,sendCertToGroup:sendCertToGroup,queueBoardReport:queueBoardReport,boardWriteKey:boardWriteKey,openLeaderboard:openLeaderboard,squaresNeeded:function(g,m){return (typeof BingoBoard!=='undefined')?BingoBoard.squaresNeeded(g,m):null},checkTeams:checkTeams,trimTeams:trimTeams,teamLines:teamLines,generate:generate,lockAdmin:function(){setAdminPw('')},isPrimaryDevice:isPrimaryDevice,refreshEmbeddedLeaderboard:function(){return embLbSub&&embLbSub.refresh?embLbSub.refresh():null},embeddedLeaderboardStatus:function(){return embLbStatus},radioState:function(){var a=radioAudio();return {url:radio.url,wanted:radio.wanted,live:radio.live,state:radio.state,attempt:radio.attempt,reconnects:radio.reconnects,paused:a?a.paused:null,src:a?(a.getAttribute('src')||''):''}},setCardFlipped:setCardFlipped,isCardFlipped:function(){return cardFlipped},WORD_ITEMS:WORD_ITEMS,WORD_CAP:WORD_CAP,isWordItem:isWordItem,pickBalanced:pickBalanced,LEGACY_DEFAULT_ITEMS:LEGACY_DEFAULT_ITEMS,adminTok:function(){return adminTok},getRemotePrimary:function(){return remotePrimary},refreshCardState:function(){return cardSyncSub?cardSyncSub.refresh():Promise.resolve()},applyRemoteState:applyRemoteState};
 })();

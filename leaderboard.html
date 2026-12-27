@@ -263,10 +263,10 @@ body.boardpage .bgpat,body.boardpage .snow{position:fixed}
 a.btn.listenlive{text-decoration:none;display:inline-block;line-height:1.25}
 .synchealth{display:inline-flex;align-items:center;gap:6px;align-self:center;margin:2px auto 0;padding:2px 10px;border-radius:999px;background:rgba(255,255,255,.92);color:#222;border:2px solid rgba(0,0,0,.18);font-weight:800;font-size:clamp(11px,2.8vw,13px);line-height:1.3;max-width:100%}
 .synchealth .shdot{width:9px;height:9px;border-radius:50%;background:#999;flex:0 0 auto}
-.synchealth[data-state=live]{border-color:#1a8f3c}.synchealth[data-state=live] .shdot{background:#1a8f3c}
-.synchealth[data-state=syncing]{border-color:#d4a400}.synchealth[data-state=syncing] .shdot{background:#f0c000;animation:shpulse 1s infinite}
-.synchealth[data-state=offline]{border-color:#c8102e}.synchealth[data-state=offline] .shdot{background:#c8102e}
-.synchealth[data-state=reconnecting]{border-color:#e07000}.synchealth[data-state=reconnecting] .shdot{background:#f08a1a;animation:shpulse 1s infinite}
+.synchealth[data-state=live]{border-color:var(--status-green)}.synchealth[data-state=live] .shdot{background:var(--status-green)}
+.synchealth[data-state=syncing]{border-color:var(--status-amber)}.synchealth[data-state=syncing] .shdot{background:var(--status-amber);animation:shpulse 1s infinite}
+.synchealth[data-state=offline]{border-color:var(--status-red)}.synchealth[data-state=offline] .shdot{background:var(--status-red)}
+.synchealth[data-state=reconnecting]{border-color:var(--status-amber)}.synchealth[data-state=reconnecting] .shdot{background:var(--status-amber);animation:shpulse 1s infinite}
 @keyframes shpulse{50%{opacity:.35}}
 .btn.finalebtn{background:linear-gradient(#7a3cff,#4b1fb8);color:#fff;border:2px solid #fff}
 .btn.finalebtn.done{background:#1a8f3c;color:#fff}
@@ -284,8 +284,8 @@ a.btn.listenlive{text-decoration:none;display:inline-block;line-height:1.25}
 .board-flag{font-weight:900;border-radius:999px;padding:6px 12px;font-size:clamp(12px,2.4vw,16px);border:3px dashed #fff}
 .board-flag.demo{background:#ffd400;color:#3b220f;border-color:#c8102e}
 .board-flag.test{background:#ffd400;color:#3b220f;border-color:#c8102e}
-.board-flag.live{background:#0f6b34;color:#fff;border-color:#ffd23f}
-.board-flag.offline{background:#333;color:#fff;border-color:#ffd23f}
+.board-flag.live{background:var(--status-green);color:#fff;border-color:#bbf7d0}
+.board-flag.offline{background:var(--status-red);color:#fff;border-color:#fecaca}
 .board-actions{display:flex;flex-wrap:wrap;gap:8px;justify-content:center;margin:8px 0}
 .board-actions .btn{text-decoration:none;display:inline-block}
 .board-how{max-width:720px;margin:0 auto 10px;background:rgba(255,255,255,.78);color:var(--cellink);border-radius:12px;padding:8px 12px;font-weight:700;font-size:clamp(12px,2.2vw,15px);line-height:1.4}
@@ -401,22 +401,54 @@ a.btn.listenlive{text-decoration:none;display:inline-block;line-height:1.25}
 
 /* ===== Card radio (inline live stream) ===== */
 .radiopill{display:inline-flex;align-items:center;justify-content:center;flex:0 0 auto;min-width:30px;height:26px;padding:0 7px;border-radius:999px;background:rgba(255,255,255,.92);color:#222;border:2px solid rgba(0,0,0,.18);font-weight:800;font-size:clamp(12px,3vw,14px);line-height:1;white-space:nowrap}
-.radiopill[data-state=live]{border-color:#1a8f3c;background:#e8f8ee;box-shadow:0 0 0 2px rgba(26,143,60,.25)}
-.radiopill[data-state=connecting],.radiopill[data-state=buffering],.radiopill[data-state=reconnecting]{border-color:#d4a400;background:#fff6d6;animation:shpulse 1s infinite}
-.radiopill[data-state=offline]{border-color:#c8102e}
+.radiopill[data-state=live]{border-color:var(--status-green);background:#e8f8ee;box-shadow:0 0 0 2px rgba(22,163,74,.25)}
+.radiopill[data-state=connecting],.radiopill[data-state=buffering],.radiopill[data-state=reconnecting]{border-color:var(--status-amber);background:var(--status-amber-bg);animation:shpulse 1s infinite}
+.radiopill[data-state=offline]{border-color:var(--status-red);background:#fee2e2}
+.radiopill[data-state=off],.radiopill[data-state=nostream]{border-color:var(--status-off);background:#f3f4f6;color:#4b5563}
 .radiopill[data-state=nostream]{opacity:.7}
 .frontstatus{flex-wrap:nowrap;max-width:100%}
 .frontstatus .synchealth{min-width:0;flex:0 1 auto}
 .btn.radiotoggle{flex:1 1 100%;text-align:center}
-.btn.radiotoggle[data-state=live]{background:linear-gradient(#2ecc71,#1a8f3c);color:#fff;border:2px solid #fff}
-.btn.radiotoggle[data-state=connecting],.btn.radiotoggle[data-state=buffering]{background:#fff6d6;border:2px solid #d4a400}
-.btn.radiotoggle[data-state=reconnecting],.btn.radiotoggle[data-state=offline]{background:#ffe8cc;border:2px solid #e07000}
-.btn.radiotoggle.nostream{opacity:.75}
+.btn.radiotoggle[data-state=live]{background:var(--status-green);color:#fff;border:2px solid #fff}
+.btn.radiotoggle[data-state=connecting],.btn.radiotoggle[data-state=buffering],.btn.radiotoggle[data-state=reconnecting]{background:var(--status-amber-bg);color:var(--status-amber-ink);border:2px solid var(--status-amber)}
+.btn.radiotoggle[data-state=offline]{background:var(--status-red);color:#fff;border:2px solid #fff}
+.btn.radiotoggle.nostream{opacity:1;background:#f3f4f6;color:#4b5563;border:2px solid var(--status-off)}
+.btn.radiotoggle[data-state=off]{border:2px solid var(--status-off)}
 #card.land .backactions .btn.radiotoggle{flex:1 1 40%}
 #radioAudio{display:none}
 /* Long offline sync label wraps instead of clipping now that the radio pill shares the row */
 .frontstatus .synchealth[data-state=offline]{white-space:normal;text-align:left}
 .frontstatus .synchealth[data-state=offline] .shtext{white-space:normal}
+
+/* ===== Status color standard (Card Manager): green = live/healthy, amber = in progress, red = offline/error, gray = intentionally off ===== */
+:root{--status-green:#16a34a;--status-amber:#f59e0b;--status-amber-bg:#fef3c7;--status-amber-ink:#92400e;--status-red:#dc2626;--status-off:#9ca3af}
+.board-flag.progress{background:var(--status-amber);color:#1f2937;border-color:#fde68a}
+.board-flag.note{background:rgba(255,255,255,.85);color:#333;border-color:var(--status-amber);font-size:clamp(11px,2vw,14px)}
+
+/* Single CSS status dot on every status pill (no circle emojis in pill text) */
+.board-flag.status{display:inline-flex;align-items:center;gap:8px;background:rgba(255,255,255,.94);border:2px solid rgba(0,0,0,.18);border-style:solid;color:#222;padding:4px 12px}
+.board-flag .sfdot{width:11px;height:11px;border-radius:50%;background:var(--status-off,#9ca3af);flex:0 0 auto}
+.board-flag.status.live{border-color:var(--status-green,#16a34a);color:#14532d}
+.board-flag.status.live .sfdot{background:var(--status-green,#16a34a)}
+.board-flag.status.progress{border-color:var(--status-amber,#f59e0b);color:#78350f;background:#fffbeb}
+.board-flag.status.progress .sfdot{background:var(--status-amber,#f59e0b);animation:shpulse 1s infinite}
+.board-flag.status.offline{border-color:var(--status-red,#dc2626);color:#7f1d1d;background:#fef2f2}
+.board-flag.status.offline .sfdot{background:var(--status-red,#dc2626)}
+.radiopill{gap:5px}
+.radiopill .rpdot{display:inline-block;width:9px;height:9px;border-radius:50%;flex:0 0 auto;background:var(--status-off)}
+.radiopill .rptext{font-size:clamp(11px,2.8vw,13px);white-space:nowrap}
+.radiopill[data-state=live] .rpdot{background:var(--status-green)}
+.radiopill[data-state=connecting] .rpdot,.radiopill[data-state=buffering] .rpdot,.radiopill[data-state=reconnecting] .rpdot,.radiopill[data-state=offline] .rpdot{display:inline-block}
+
+.radiopill[data-state=connecting] .rpdot,.radiopill[data-state=buffering] .rpdot,.radiopill[data-state=reconnecting] .rpdot{background:var(--status-amber)}
+.radiopill[data-state=offline] .rpdot{background:var(--status-red)}
+.btn.radiotoggle::before{content:"";display:inline-block;width:10px;height:10px;border-radius:50%;margin-right:7px;vertical-align:middle;background:var(--status-off)}
+.btn.radiotoggle[data-state=live]::before{background:#fff;box-shadow:0 0 0 2px rgba(255,255,255,.35)}
+.btn.radiotoggle[data-state=connecting]::before,.btn.radiotoggle[data-state=buffering]::before,.btn.radiotoggle[data-state=reconnecting]::before{background:var(--status-amber)}
+.btn.radiotoggle[data-state=offline]::before{background:#fff}
+
+.frontstatus .synchealth{max-width:100%}
+#card.land .frontstatus .synchealth,#card.land .frontstatus .radiopill{max-width:100%}
 </style>
 <style>/* Leaderboard page — festive, readable on a phone, bold on a TV */
 html,body{height:100%}
@@ -430,8 +462,8 @@ body.boardpage{margin:0;min-height:100%;display:flex;flex-direction:column}
 .board-flag{font-weight:900;border-radius:999px;padding:6px 12px;font-size:clamp(12px,2.4vw,16px);border:3px dashed #fff}
 .board-flag.demo{background:#ffd400;color:#3b220f;border-color:#c8102e}
 .board-flag.test{background:#ffd400;color:#3b220f;border-color:#c8102e}
-.board-flag.live{background:#0f6b34;color:#fff;border-color:#ffd23f}
-.board-flag.offline{background:#333;color:#fff;border-color:#ffd23f}
+.board-flag.live{background:var(--status-green,#16a34a);color:#fff;border-color:#bbf7d0}
+.board-flag.offline{background:var(--status-red,#dc2626);color:#fff;border-color:#fecaca}
 .board-actions{display:flex;flex-wrap:wrap;gap:8px;justify-content:center;margin:8px 0}
 .board-actions .btn{text-decoration:none;display:inline-block}
 .board-how{max-width:720px;margin:0 auto 10px;background:rgba(255,255,255,.78);color:var(--cellink);border-radius:12px;padding:8px 12px;font-weight:700;font-size:clamp(12px,2.2vw,15px);line-height:1.4}
@@ -493,6 +525,21 @@ body.boardpage{margin:0;min-height:100%;display:flex;flex-direction:column}
 .lb-mini-grid.revealed .lb-cell.free{background:var(--accent2);font-weight:900}
 .lb-mini-grid.revealed .lb-cell.win{background:linear-gradient(#fff3a8,#ffd23f);border-color:#c8102e;box-shadow:0 0 0 2px rgba(200,16,46,.35);font-weight:900}
 .lb-preview-note{font-size:12px;font-weight:700;opacity:.85;margin:4px 0 10px}
+
+/* ===== Status color standard (Card Manager): green = live/healthy, amber = in progress, red = offline/error, gray = intentionally off ===== */
+:root{--status-green:#16a34a;--status-amber:#f59e0b;--status-amber-bg:#fef3c7;--status-amber-ink:#92400e;--status-red:#dc2626;--status-off:#9ca3af}
+.board-flag.progress{background:var(--status-amber,#f59e0b);color:#1f2937;border-color:#fde68a}
+.board-flag.note{background:rgba(255,255,255,.85);color:#333;border-color:var(--status-amber,#f59e0b);font-size:clamp(11px,2vw,14px)}
+
+/* Single CSS status dot on every status pill (no circle emojis in pill text) */
+.board-flag.status{display:inline-flex;align-items:center;gap:8px;background:rgba(255,255,255,.94);border:2px solid rgba(0,0,0,.18);border-style:solid;color:#222;padding:4px 12px}
+.board-flag .sfdot{width:11px;height:11px;border-radius:50%;background:var(--status-off,#9ca3af);flex:0 0 auto}
+.board-flag.status.live{border-color:var(--status-green,#16a34a);color:#14532d}
+.board-flag.status.live .sfdot{background:var(--status-green,#16a34a)}
+.board-flag.status.progress{border-color:var(--status-amber,#f59e0b);color:#78350f;background:#fffbeb}
+.board-flag.status.progress .sfdot{background:var(--status-amber,#f59e0b);animation:shpulse 1s infinite}
+.board-flag.status.offline{border-color:var(--status-red,#dc2626);color:#7f1d1d;background:#fef2f2}
+.board-flag.status.offline .sfdot{background:var(--status-red,#dc2626)}
 </style>
 </head>
 <body class="boardpage" data-theme="sweater" data-bingo="a">
@@ -1851,6 +1898,33 @@ function subscribeCardState(card,test,wt,onState,opts){
 /* Loads the board immediately, then every POLL_MS (60 s). The returned stop
    function also has .refresh() for a manual refresh / tab-focus refresh;
    a refresh restarts the 60 s timer so loads never bunch up. */
+
+/* Leaderboard status pill: steps only when a poll finishes (no 1-second timer).
+   Before any success: Connecting… -> 1 failure Retrying… -> 2+ failures Offline.
+   After a success: 0 failures "Live: updated just now", 1 "Retrying: updated Nm ago", 2+ "Offline: updated Nm ago". */
+function boardStatusInit(){return {lastSuccessAt:0,failCount:0,polls:0}}
+function boardStatusNote(st,ok,now){
+  st=st||boardStatusInit();st.polls++;
+  if(ok){st.failCount=0;st.lastSuccessAt=now||Date.now()}else{st.failCount++}
+  return st;
+}
+function boardStatusView(st,now){
+  st=st||boardStatusInit();now=now||Date.now();
+  if(!st.lastSuccessAt){
+    if(st.failCount===0)return {tone:'progress',text:'Board Connecting…'};
+    if(st.failCount===1)return {tone:'progress',text:'Board Retrying…'};
+    return {tone:'bad',text:'Board Offline'};
+  }
+  if(st.failCount===0)return {tone:'ok',text:'Board Live: updated just now'};
+  var mins=Math.max(1,Math.round((now-st.lastSuccessAt)/60000));
+  if(st.failCount===1)return {tone:'progress',text:'Board Retrying: updated '+mins+'m ago'};
+  return {tone:'bad',text:'Board Offline: updated '+mins+'m ago'};
+}
+function boardStatusHtml(st,now){
+  var v=boardStatusView(st,now),cls=v.tone==='ok'?'live':v.tone==='progress'?'progress':'offline';
+  return '<div class="board-flag status '+cls+'" data-tone="'+v.tone+'" role="status"><span class="sfdot" aria-hidden="true"></span><span class="sftext">'+v.text+'</span></div>';
+}
+
 function subscribe(event,test,onRows,opts){
   var stopped=false,timer=null,inflight=false,every=(opts&&+opts.intervalMs>0)?+opts.intervalMs:POLL_MS;
   function tick(){
@@ -1933,7 +2007,7 @@ var api={
   fetchEventControlStatus:fetchEventControlStatus,
   onCardState:onCardState,
   setActiveCard:setActiveCard,
-  subscribe:subscribe,
+  subscribe:subscribe,boardStatusInit:boardStatusInit,boardStatusNote:boardStatusNote,boardStatusView:boardStatusView,boardStatusHtml:boardStatusHtml,
   subscribeCardState:subscribeCardState,
   boardUrl:boardUrl,
   fmtClock:fmtClock,
@@ -1971,17 +2045,19 @@ if(typeof addEventListener==='function'){
   }
   setTheme(theme);
   function esc(s){return String(s).replace(/[&<>"']/g,function(c){return {'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]})}
+  var lbStatus=B.boardStatusInit();
   function flags(provider,err){
     var h='';
     if(test)h+='<div class="board-flag test">🧪 TEST BOARD — dummy cards only; not the official event board</div>';
     if(provider==='demo')h+='<div class="board-flag demo">🎭 DEMO MODE — this board is simulated on this device until a live database is connected</div>';
-    else if(!err)h+='<div class="board-flag live">🔴 LIVE</div>';
-    if(err)h+='<div class="board-flag offline">⏸️ Could not reach the database — showing the last view if we have one</div>';
+    h+=B.boardStatusHtml(lbStatus);
+    if(err&&lbStatus.lastSuccessAt)h+='<div class="board-flag note">⏸️ Could not reach the database — showing the last view if we have one</div>';
     $('#lbFlags').innerHTML=h;
   }
   function render(rows,provider,err){
     flags(provider,err);
     var box=$('#lbList');
+    if(err&&lbStatus.lastSuccessAt&&currentRows.length)rows=currentRows;
     if(!rows||!rows.length){
       box.innerHTML='<div class="board-empty">'+(err?'The board is temporarily unavailable.':'No teams have reported yet. Marks on a card show up here within a minute.')+'</div>';
       return;
@@ -2068,8 +2144,9 @@ if(typeof addEventListener==='function'){
     }
   });
   var lastLoad=0;
-  function stamp(err){lastLoad=Date.now();var u=$('#lbUpdated');if(u)u.textContent='Scores refresh once a minute'+(err?'.':' (last updated '+B.fmtClock(lastLoad,false)+').')}
-  var sub=B.subscribe(ev,test,function(rows,provider,err){render(rows,provider,err);stamp(err)});
+  function stamp(err){lastLoad=Date.now();var u=$('#lbUpdated');if(u)u.textContent='Scores refresh once a minute.'}
+  (function(){var fl=$('#lbFlags');if(fl)fl.innerHTML=(test?'<div class="board-flag test">🧪 TEST BOARD — dummy cards only; not the official event board</div>':'')+B.boardStatusHtml(lbStatus)})();
+  var sub=B.subscribe(ev,test,function(rows,provider,err){B.boardStatusNote(lbStatus,!err);render(rows,provider,err);stamp(err)});
   $('#lbRefresh').addEventListener('click',function(){sub.refresh()});
   document.addEventListener('visibilitychange',function(){if(document.visibilityState==='visible'&&Date.now()-lastLoad>5000)sub.refresh()});
   $('#lbTheme').addEventListener('click',function(){
