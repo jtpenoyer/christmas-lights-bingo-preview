@@ -168,7 +168,7 @@ function openCard(c,verify,problems){stopCardSync();remotePrimary=null;remoteTri
  var gh='',its=cellItems();
  its.forEach(function(t,i){if(t===null){gh+='<div class="cell free marked" data-i="'+i+'"><div class="txt"><span class="em">⭐</span>FREE</div></div>'}else{var p=splitEmoji(t);gh+='<div class="cell" data-i="'+i+'"><div class="txt">'+(p.e?'<span class="em">'+esc(p.e)+'</span>':'')+'<span class="lbl" data-p="'+esc(p.t)+'" data-h="'+esc(softHyph(p.t))+'">'+esc(p.t)+'</span></div></div>'}});
  $('#grid').innerHTML=gh;
- render();layoutCard();setupFinaleForCard();renderSyncHealth(typeof BingoBoard!=='undefined'&&BingoBoard.getSyncHealth?BingoBoard.getSyncHealth().state:'');if(!verifyMode){queueBoardReport();startCardSync();}
+ resetCardFlip();render();layoutCard();setupFinaleForCard();renderSyncHealth(typeof BingoBoard!=='undefined'&&BingoBoard.getSyncHealth?BingoBoard.getSyncHealth().state:'');if(!verifyMode){queueBoardReport();startCardSync();}
  if(!verifyMode&&!S.seenHelp&&!S.locked&&!S.qStart){S.seenHelp=true;save();setTimeout(showHelp,350)}
  if(!verifyMode&&!S.locked&&S.qStart)setTimeout(resumeTrivia,400);
 }
@@ -179,7 +179,11 @@ function render(){var win=goalResult(),ws={};(win||[]).forEach(function(i){ws[i]
  $('#lockBanner').classList.toggle('hidden',!S.locked);if(S.locked)$('#lockBanner').textContent='🔒 Locked in '+S.locked.local;
  $('#btnLock').classList.toggle('hidden',!(win&&!S.locked&&isPrimaryDevice())||verifyMode);
  var rb=$('#roleBanner');if(rb)rb.classList.toggle('hidden',verifyMode||!!S.locked||!remotePrimary||isPrimaryDevice());
+ var secondary=!(verifyMode||!!S.locked||!remotePrimary||isPrimaryDevice());
+ var bp=$('#backRolePrimary');if(bp)bp.classList.toggle('hidden',secondary||verifyMode);
+ var bt=$('#backTeam');if(bt&&bt.textContent!==C.team)bt.textContent=C.team;
  $('#btnCert').classList.toggle('hidden',!S.locked);
+ var fc=$('#cFooter');if(fc)fc.classList.toggle('empty',($('#btnLock').classList.contains('hidden'))&&($('#btnCert').classList.contains('hidden')));
  $('#btnMenu').classList.toggle('hidden',verifyMode);
 }
 function onCellTap(e){var el=e.target.closest('.cell');if(!el||verifyMode)return;var i=+el.dataset.i,now=Date.now();
@@ -575,8 +579,9 @@ function wipeAllPrompt(){
 var SYNC_LABELS={live:'🟢 Live',syncing:'🟡 Syncing…',offline:'🔴 Offline — marks stay saved on this phone',reconnecting:'🟠 Reconnecting…'};
 var syncHealthState='';
 function renderSyncHealth(state){
-  var el=$('#syncHealth');if(!el)return;
   var hide=!C||verifyMode||(tamper&&tamper.length)||!state;
+  ['#syncHealth','#backSyncHealth'].forEach(function(sel){
+  var el=$(sel);if(!el)return;
   el.classList.toggle('hidden',!!hide);
   if(hide)return;
   syncHealthState=state;
@@ -584,6 +589,7 @@ function renderSyncHealth(state){
   var t=SYNC_LABELS[state]||state;
   if($('.shtext',el).textContent!==t)$('.shtext',el).textContent=t;
   el.title=state==='live'?'Connected — this card is in sync with the leaderboard':state==='syncing'?'Sending or checking card updates…':state==='offline'?'Offline — marks stay saved on this phone and sync when you reconnect':'Online, but the leaderboard could not be reached — retrying';
+  });
 }
 function initSyncHealth(){
   if(typeof BingoBoard==='undefined'||!BingoBoard.onSyncHealth)return;
@@ -595,6 +601,7 @@ function renderFinaleButton(){
   var b=$('#btnFinale');if(!b)return;
   var show=adminCardEligible();
   b.classList.toggle('hidden',!show);
+  var asec=$('#adminSec');if(asec)asec.classList.toggle('hidden',!show);
   if(!show)return;
   b.classList.toggle('done',finaleTriggered);
   b.disabled=finaleTriggered||finaleBusy;
@@ -644,6 +651,102 @@ async function doSkipToFinale(){
   }
 }
 
+
+// =============== Flip card: front (card) <-> back (Info: leaderboard, radio, sync, admin, theme, help) ===============
+var cardFlipped=false,embLbSub=null,embLbRows=[],embLbKey='';
+function setCardFlipped(on){
+  var scene=$('#flipScene');if(!scene)return;
+  cardFlipped=!!on;
+  scene.classList.toggle('flipped',cardFlipped);
+  var front=$('#cardFront'),back=$('#cardBack'),info=$('#btnInfo');
+  if(front){front.setAttribute('aria-hidden',cardFlipped?'true':'false');if(cardFlipped)front.setAttribute('inert','');else front.removeAttribute('inert')}
+  if(back){back.setAttribute('aria-hidden',cardFlipped?'false':'true');if(cardFlipped)back.removeAttribute('inert');else back.setAttribute('inert','')}
+  if(info)info.setAttribute('aria-expanded',cardFlipped?'true':'false');
+  if(cardFlipped){startEmbeddedLeaderboard();var bs=$('#backScroll');if(bs)bs.scrollTop=0;setTimeout(function(){var b=$('#btnBackToCard');if(b&&cardFlipped)try{b.focus({preventScroll:true})}catch(e){}},650)}
+  else{setTimeout(function(){try{layoutCard()}catch(e){}},50);var i=$('#btnInfo');if(i)try{i.focus({preventScroll:true})}catch(e){}}
+}
+function resetCardFlip(){var scene=$('#flipScene');cardFlipped=false;if(scene)scene.classList.remove('flipped');var front=$('#cardFront'),back=$('#cardBack');if(front){front.setAttribute('aria-hidden','false');front.removeAttribute('inert')}if(back){back.setAttribute('aria-hidden','true');back.setAttribute('inert','')}stopEmbeddedLeaderboard()}
+function embEsc(s){return String(s).replace(/[&<>"']/g,function(c){return {'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]})}
+function renderEmbeddedLeaderboard(rows,provider,err){
+  var B=window.BingoBoard,box=$('#embLbList'),fl=$('#embLbFlags');if(!box)return;
+  var test=qTestMode(),h='';
+  if(test)h+='<div class="board-flag test">🧪 TEST BOARD — dummy cards only; not the official event board</div>';
+  if(provider==='demo')h+='<div class="board-flag demo">🎭 DEMO MODE — this board is simulated on this device until a live database is connected</div>';
+  else if(!err)h+='<div class="board-flag live">🔴 LIVE</div>';
+  if(err)h+='<div class="board-flag offline">⏸️ Could not reach the database — showing the last view if we have one</div>';
+  if(fl)fl.innerHTML=h;
+  if(!rows||!rows.length){embLbRows=[];box.innerHTML='<div class="board-empty">'+(err?'The board is temporarily unavailable.':'No teams have reported yet. Marks on a card show up here within a minute.')+'</div>';return}
+  embLbRows=rows.slice();
+  box.innerHTML=rows.map(function(r){
+    var one=r.needed===1&&!r.locked;
+    var need=r.locked?('🏆 Locked in'+(r.lockMs?' at '+embEsc(B.fmtClock(r.lockMs,true)):'')):('⬜ '+r.needed+' square'+(r.needed===1?'':'s')+' needed');
+    var flash=one?'<span class="lb-flash">🔥 ONE AWAY!</span>':'';
+    var cls='lb-row'+(r.locked?' locked':'')+(one?' oneaway':'')+(C&&String(r.id)===String(C.id)?' mecard':'');
+    var hint=r.locked?'Tap to view card':'Tap to preview grid';
+    return '<article class="'+cls+'" role="button" tabindex="0" data-rank="'+r.rank+'" data-id="'+embEsc(r.id)+'" data-needed="'+r.needed+'">'
+      +'<div class="lb-rank">'+(r.rank===1?'🥇':r.rank===2?'🥈':r.rank===3?'🥉':r.rank)+'</div>'
+      +'<div class="lb-main"><div class="lb-team">'+embEsc(r.team)+'</div>'
+      +'<div class="lb-meta">🎯 '+embEsc(B.goalName(r.goal))+'</div></div>'
+      +'<div class="lb-stat"><div class="lb-need">'+need+' '+flash+'</div>'
+      +'<div class="lb-marked">'+r.marked+' square'+(r.marked===1?'':'s')+' marked</div>'
+      +'<div class="lb-tap-hint">'+hint+'</div></div></article>';
+  }).join('');
+  var u=$('#embLbUpdated');if(u)u.textContent='Tap any team to preview their 5×5 grid — shaded while playing, revealed once locked in.'+(err?'':' Updated '+B.fmtClock(Date.now(),false)+'.');
+}
+/* Same read-only preview modal as leaderboard.html (white/green shaded pre-lock, labels after lock-in). */
+function openEmbeddedPreview(id){
+  var B=window.BingoBoard,r=null,i;
+  for(i=0;i<embLbRows.length;i++)if(String(embLbRows[i].id)===String(id)){r=embLbRows[i];break}
+  if(!r)return;
+  document.querySelectorAll('.lb-preview-modal').forEach(function(x){x.remove()});
+  var free=r.free!==false;
+  var marks=(Array.isArray(r.cellMarks)&&r.cellMarks.length===25)?r.cellMarks:B.defaultCellMarks(free);
+  var reveal=!!(r.locked&&Array.isArray(r.items)&&(r.items.length===24||r.items.length===25));
+  var winSet={};
+  if(reveal&&B.winningCells){B.winningCells(r.goal,marks).forEach(function(idx){winSet[idx]=1})}
+  var cellsHtml='',labels=null;
+  if(reveal){labels=r.items.slice(0,free?24:25);if(free)labels.splice(12,0,null)}
+  for(i=0;i<25;i++){
+    var isFree=free&&i===12,isFilled=!!marks[i]||isFree,isWin=!!winSet[i]&&isFilled;
+    var ccls='lb-cell'+(isFilled?' filled':'')+(isFree?' free':'')+(isWin?' win':'');
+    if(reveal){cellsHtml+='<div class="'+ccls+'" data-cell="'+i+'">'+(isFree?'⭐ FREE':embEsc(labels[i]||''))+'</div>'}
+    else{cellsHtml+='<div class="'+ccls+'" data-cell="'+i+'">'+(isFree?'⭐':'')+'</div>'}
+  }
+  var status=r.locked?('🏆 Locked in'+(r.lockMs?' at '+embEsc(B.fmtClock(r.lockMs,true)):'')):('⬜ '+r.needed+' square'+(r.needed===1?'':'s')+' needed');
+  var note=!r.locked?'Card items stay hidden until this team locks in.':(reveal?'Winning squares are highlighted in gold.':'Item labels were not recorded for this card.');
+  var m=document.createElement('div');
+  m.className='modal lb-preview-modal';m.id='lbPreviewModal';
+  m.innerHTML='<div class="box lb-preview-box"><div class="lb-preview-head"><h2 class="lb-preview-team">'+embEsc(r.team)+'</h2>'
+    +'<div class="lb-preview-status'+(r.locked?' locked':'')+'">'+status+'</div>'
+    +'<div class="lb-preview-meta">🎯 '+embEsc(B.goalName(r.goal))+' · '+r.marked+'/25 marked</div></div>'
+    +'<div class="lb-preview-letters'+(reveal?' revealed':'')+'"><span>B</span><span>I</span><span>N</span><span>G</span><span>O</span></div>'
+    +'<div class="lb-mini-grid '+(reveal?'revealed':'shaded')+'" data-mode="'+(reveal?'revealed':'shaded')+'">'+cellsHtml+'</div>'
+    +'<div class="lb-preview-note">'+note+'</div>'
+    +'<div class="row"><button class="btn big" type="button" data-act="close">Done</button></div></div>';
+  m.addEventListener('click',function(e){if(e.target===m||e.target.closest('[data-act="close"]'))m.remove()});
+  document.body.appendChild(m);
+}
+function stopEmbeddedLeaderboard(){if(embLbSub){try{embLbSub()}catch(e){}}embLbSub=null;embLbKey=''}
+function startEmbeddedLeaderboard(){
+  if(typeof BingoBoard==='undefined'||!BingoBoard.subscribe||!C)return;
+  var key=C.event+'|'+(qTestMode()?1:0);
+  if(embLbSub&&embLbKey===key){if(embLbSub.refresh)embLbSub.refresh();return}
+  stopEmbeddedLeaderboard();embLbKey=key;
+  embLbSub=BingoBoard.subscribe(C.event,qTestMode(),function(rows,provider,err){renderEmbeddedLeaderboard(rows,provider,err)});
+}
+function initFlipCard(){
+  var info=$('#btnInfo'),back=$('#btnBackToCard');
+  if(info)info.addEventListener('click',function(){setCardFlipped(!cardFlipped)});
+  if(back)back.addEventListener('click',function(){setCardFlipped(false)});
+  var list=$('#embLbList');
+  if(list){
+    list.addEventListener('click',function(e){var row=e.target.closest('.lb-row');if(row&&row.dataset.id)openEmbeddedPreview(row.dataset.id)});
+    list.addEventListener('keydown',function(e){if(e.key==='Enter'||e.key===' '){var row=e.target.closest('.lb-row');if(row&&row.dataset.id){e.preventDefault();openEmbeddedPreview(row.dataset.id)}}});
+  }
+  document.addEventListener('keydown',function(e){if(e.key==='Escape'&&cardFlipped&&!document.querySelector('.modal'))setCardFlipped(false)});
+  resetCardFlip();
+}
+
 // =============== ROUTER ===============
 function show(id){document.querySelectorAll('.screen').forEach(function(s){s.classList.toggle('on',s.id===id)})}
 function route(){var h=location.hash.slice(1),params={};h.split('&').forEach(function(p){var k=p.indexOf('=');if(k>0)params[p.slice(0,k)]=p.slice(k+1)});
@@ -654,7 +757,7 @@ function route(){var h=location.hash.slice(1),params={};h.split('&').forEach(fun
   if(params.w){var ww=params.w.split('.');v={m:ww[0],ts:ww[1]};if(params.ws!==sig('w|'+params.c+'|'+params.w))probs.push('The marks or lock-in time were edited.');
    var ts=+ww[1];if(!(ts>0)||(c.ct&&ts<c.ct-300000)||ts>Date.now()+300000)probs.push('The lock-in time is impossible for this card.')}
   openCard(c,v,probs);commit.wasWin=!!goalResult();return}catch(e){console.error(e);alert('Sorry, this bingo card link looks broken or incomplete. Ask the organizer to resend it.')}}
- adminTok='';stopCardSync();C=null;renderSyncHealth('');renderFinaleButton();try{if(typeof BingoBoard!=='undefined'&&BingoBoard.setActiveCard)BingoBoard.setActiveCard(null)}catch(e){}document.body.classList.remove('test-mode');var tb=$('#testBanner');if(tb){tb.classList.add('hidden');tb.textContent=''}openGen()}
+ adminTok='';stopCardSync();C=null;resetCardFlip();renderSyncHealth('');renderFinaleButton();try{if(typeof BingoBoard!=='undefined'&&BingoBoard.setActiveCard)BingoBoard.setActiveCard(null)}catch(e){}document.body.classList.remove('test-mode');var tb=$('#testBanner');if(tb){tb.classList.add('hidden');tb.textContent=''}openGen()}
 function iconize(){try{var cv=document.createElement('canvas');cv.width=cv.height=180;var x=cv.getContext('2d');var g=x.createLinearGradient(0,0,0,180);g.addColorStop(0,'#d4142a');g.addColorStop(1,'#7d0b14');x.fillStyle=g;x.fillRect(0,0,180,180);x.font='110px serif';x.textAlign='center';x.textBaseline='middle';x.fillText('🎄',90,96);
  var l=document.createElement('link');l.rel='apple-touch-icon';l.href=cv.toDataURL();document.head.appendChild(l);var l2=document.createElement('link');l2.rel='icon';l2.href=l.href;document.head.appendChild(l2)}catch(e){}}
 // wire up
@@ -687,7 +790,7 @@ document.addEventListener('DOMContentLoaded',function(){
  document.addEventListener('gesturestart',function(e){e.preventDefault()});
  addEventListener('pagehide',function(){if(qPromptOpen&&S&&S.qStart&&!S.locked){save()}});
  addEventListener('visibilitychange',function(){if(document.visibilityState==='hidden'&&qPromptOpen&&S&&S.qStart&&!S.locked)save()});
- iconize();initSyncHealth();if($('#btnFinale'))$('#btnFinale').addEventListener('click',skipFinalePrompt);route();
+ iconize();initSyncHealth();initFlipCard();if($('#btnFinale'))$('#btnFinale').addEventListener('click',skipFinalePrompt);route();
  if(document.fonts&&document.fonts.ready)document.fonts.ready.then(layoutCard);
 });
 window.__bingo={get state(){return S},get card(){return C},layoutCard:layoutCard,setTheme:setTheme,GOALS:GOALS,encodeCard:encodeCard,decodeCard:decodeCard,cardFrag:cardFrag,linkFor:linkFor,sig:sig,hmacHex:hmacHex,smsHref:smsHref,orgHash:orgHash,orgKey:orgKey,qrInfo:qrInfo,DEFAULT_ITEMS:DEFAULT_ITEMS,
@@ -704,5 +807,5 @@ window.__bingo={get state(){return S},get card(){return C},layoutCard:layoutCard
   return {n:bank.length,test:qTestMode(),attempt:k,start:C&&C.q,idx:idx,wrapped:k>=n,label:lab}},
  get qIndex(){return C&&C.q},qTestMode:qTestMode,stateKey:function(){return C?stateKey():''},get qAttempt(){return S&&S.qAttempt},get qLeft(){return qLeft()},
  startTrivia:startTrivia,forceTimeout:function(){if(S){S.qStart=Date.now()-Q_SECS*1000-50;save()}clearQTimer();document.querySelectorAll('.modal').forEach(function(x){x.remove()});promptOpen=false;qPromptOpen=false;failTrivia('time')},
- simulateClose:function(){if(S){S.qClosed=true;save()}sessionQ(false)},CHEERS:CHEERS,cheerLine:cheerLine,cheerIndex:cheerIndex,cheerFill:cheerFill,cardBanner:cardBanner,familyEvent:familyEvent,familyInput:familyInput,certText:certText,shareText:shareText,fmtShortTime:fmtShortTime,fmtLocal:fmtLocal,fmtUtc:fmtUtc,cheerTime:cheerTime,adminPw:function(){return !!adminPw()},defaultBase:defaultBase,verifyUrl:verifyUrl,certCanvas:certCanvas,claimFooter:claimFooter,copyCertImage:copyCertImage,sendCertToGroup:sendCertToGroup,queueBoardReport:queueBoardReport,boardWriteKey:boardWriteKey,openLeaderboard:openLeaderboard,squaresNeeded:function(g,m){return (typeof BingoBoard!=='undefined')?BingoBoard.squaresNeeded(g,m):null},checkTeams:checkTeams,trimTeams:trimTeams,teamLines:teamLines,generate:generate,lockAdmin:function(){setAdminPw('')},isPrimaryDevice:isPrimaryDevice,WORD_ITEMS:WORD_ITEMS,WORD_CAP:WORD_CAP,isWordItem:isWordItem,pickBalanced:pickBalanced,LEGACY_DEFAULT_ITEMS:LEGACY_DEFAULT_ITEMS,adminTok:function(){return adminTok},getRemotePrimary:function(){return remotePrimary},refreshCardState:function(){return cardSyncSub?cardSyncSub.refresh():Promise.resolve()},applyRemoteState:applyRemoteState};
+ simulateClose:function(){if(S){S.qClosed=true;save()}sessionQ(false)},CHEERS:CHEERS,cheerLine:cheerLine,cheerIndex:cheerIndex,cheerFill:cheerFill,cardBanner:cardBanner,familyEvent:familyEvent,familyInput:familyInput,certText:certText,shareText:shareText,fmtShortTime:fmtShortTime,fmtLocal:fmtLocal,fmtUtc:fmtUtc,cheerTime:cheerTime,adminPw:function(){return !!adminPw()},defaultBase:defaultBase,verifyUrl:verifyUrl,certCanvas:certCanvas,claimFooter:claimFooter,copyCertImage:copyCertImage,sendCertToGroup:sendCertToGroup,queueBoardReport:queueBoardReport,boardWriteKey:boardWriteKey,openLeaderboard:openLeaderboard,squaresNeeded:function(g,m){return (typeof BingoBoard!=='undefined')?BingoBoard.squaresNeeded(g,m):null},checkTeams:checkTeams,trimTeams:trimTeams,teamLines:teamLines,generate:generate,lockAdmin:function(){setAdminPw('')},isPrimaryDevice:isPrimaryDevice,setCardFlipped:setCardFlipped,isCardFlipped:function(){return cardFlipped},WORD_ITEMS:WORD_ITEMS,WORD_CAP:WORD_CAP,isWordItem:isWordItem,pickBalanced:pickBalanced,LEGACY_DEFAULT_ITEMS:LEGACY_DEFAULT_ITEMS,adminTok:function(){return adminTok},getRemotePrimary:function(){return remotePrimary},refreshCardState:function(){return cardSyncSub?cardSyncSub.refresh():Promise.resolve()},applyRemoteState:applyRemoteState};
 })();
