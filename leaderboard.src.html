@@ -41,6 +41,8 @@
 <script>
 (function(){
   var B=window.BingoBoard, $=function(s){return document.querySelector(s)};
+  function syncPageVisibility(){document.body.classList.toggle('page-hidden',document.visibilityState==='hidden')}
+  document.addEventListener('visibilitychange',syncPageVisibility);syncPageVisibility();
   var params=new URLSearchParams(location.search);
   var ev=B.eventName(params.get('event')||params.get('e')||'');
   var test=params.get('test')==='1'||params.get('qtest')==='1';
@@ -157,7 +159,6 @@
   (function(){var fl=$('#lbFlags');if(fl)fl.innerHTML=(test?'<div class="board-flag test">🧪 TEST BOARD — dummy cards only; not the official event board</div>':'')+B.boardStatusHtml(lbStatus)})();
   var sub=B.subscribe(ev,test,function(rows,provider,err){B.boardStatusNote(lbStatus,!err);render(rows,provider,err);stamp(err)});
   $('#lbRefresh').addEventListener('click',function(){sub.refresh()});
-  document.addEventListener('visibilitychange',function(){if(document.visibilityState==='visible'&&Date.now()-lastLoad>5000)sub.refresh()});
   $('#lbTheme').addEventListener('click',function(){
     var ths=['sweater','rudolph','vacation','wonderland','candy','meanone'];
     var names={sweater:'🧶 Ugly Sweater',rudolph:'🦌 Rudolph',vacation:'💡 Griswold Vacation',wonderland:'❄️ Winter Wonderland',candy:'🍭 Candy Cane Lane',meanone:'💚 Mean One'};

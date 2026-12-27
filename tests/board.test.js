@@ -762,6 +762,7 @@ test('queue fix: 403 not primary device drops the write without showing the outd
   }finally{env.restore()}
 });
 
+require('./battery.test.js')(test);
 module.exports=async function runBoardTests(okFn){
   const results=[];
   for(const t of tests){
