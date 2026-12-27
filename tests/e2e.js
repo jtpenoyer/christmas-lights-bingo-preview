@@ -375,7 +375,7 @@ await p.screenshot({path:SS+'26-trivia-second-dummy-question.png'});
 await answerQ(p,'correct');await p.waitForTimeout(1400);
 ok('T correct on second try locks in and shows certificate',await p.locator('.cert').count()===1);
 const vSwapUrl=await p.evaluate(()=>{const marks=window.__bingo.state.marks,locked=window.__bingo.state.locked,C=window.__bingo.card;let n=0;for(let i=0;i<25;i++)if(marks[i])n+=Math.pow(2,i);const w=n.toString(36)+'.'+locked.ms;const frag=window.__bingo.cardFrag(C);return location.origin+location.pathname+'#'+frag+'&w='+w+'&ws='+window.__bingo.sig('w|'+(C.raw||window.__bingo.encodeCard(C))+'|'+w)+'&qtest=1'});
-const payloadHas=await p.evaluate(neu=>{const C=window.__bingo.card,i=window.__bingo.DEFAULT_ITEMS.indexOf(neu);let s=window.__bingo.encodeCard(C).replace(/-/g,'+').replace(/_/g,'/');while(s.length%4)s+='=';const json=atob(s),d=(json.split('"d":"')[1]||'').split('"')[0].split('.');return i>=0&&d.indexOf(i.toString(36))>=0},afterSwap.items[23]);
+const payloadHas=await p.evaluate(neu=>{const C=window.__bingo.card,i=window.__bingo.LEGACY_DEFAULT_ITEMS.indexOf(neu);let s=window.__bingo.encodeCard(C).replace(/-/g,'+').replace(/_/g,'/');while(s.length%4)s+='=';const json=atob(s),d=(json.split('"d":"')[1]||'').split('"')[0].split('.');return i>=0&&d.indexOf(i.toString(36))>=0},afterSwap.items[23]);
 ok('T verification payload includes the new swapped item',payloadHas);
 await p.locator('.modal [data-act=close]').tap().catch(()=>{});
 await ctx.close();
@@ -503,7 +503,7 @@ for(const [th,f] of [['sweater','30-theme-ugly-sweater-portrait.png'],['meanone'
 await p.waitForTimeout(2000);await p.screenshot({path:SS+'14-card-android-landscape-740x300.png'});await p.locator('#btnMenu').tap();await p.waitForTimeout(200);await p.screenshot({path:SS+'15-theme-picker.png'});await ctx.close();
 ({ctx,p}=await mk(390,844));await p.goto(links[3]);await p.waitForTimeout(900);await dismissHelp(p);for(const i of [2,6,11,18,22]){await p.locator(`#grid .cell[data-i="${i}"]`).tap();await p.waitForTimeout(480)}
 await p.waitForTimeout(1500);await p.screenshot({path:SS+'22-card-new-list.png'});
-ok('new default list has 69 items',await p.evaluate(()=>window.__bingo.DEFAULT_ITEMS.length)===69);await ctx.close();
+ok('new default list has 68 items (Smores removed)',await p.evaluate(()=>window.__bingo.DEFAULT_ITEMS.length)===68);await ctx.close();
 
 // ================= announcement lines + new screenshots =================
 ({ctx,p}=await mk(390,844,{stubShare:true}));
@@ -946,6 +946,185 @@ for(const [n,w,h] of headerVps){
 
   await lbCtx.ctx.close();
   await syncMock.close();
+}
+
+
+// ================= M3: card balance, sync health, admin Skip to Finale, Listen Live =================
+{
+  // --- card balance ---
+  ({ctx,p}=await mk(390,844));
+  await p.goto(BASE);await p.waitForTimeout(400);
+  const bal=await p.evaluate(()=>{
+    const B=window.__bingo,D=B.DEFAULT_ITEMS;
+    const smo=/s[\u2019']?mores/i;
+    let maxWords=0,badLen=0,sawSmores=0,hist={};
+    for(let t=0;t<300;t++){
+      const s=D.slice().sort(()=>Math.random()-.5);
+      for(const need of [24,25]){const pick=B.pickBalanced(s,need);const w=pick.filter(B.isWordItem).length;hist[w]=(hist[w]||0)+1;maxWords=Math.max(maxWords,w);if(pick.length!==need||new Set(pick).size!==need)badLen++;if(pick.some(x=>smo.test(x)))sawSmores++}
+    }
+    const custom=['JOY','PEACE','NOEL','HOPE','FAITH','BELIEVE','Merry Christmas'].concat(D.filter(x=>!B.isWordItem(x)).slice(0,19));
+    const fb=B.pickBalanced(custom.sort(()=>Math.random()-.5),24);
+    // legacy decode: a card encoded with the original list positions, including S'mores at index 49
+    const L=B.LEGACY_DEFAULT_ITEMS, idx=[49,50,0,1,2,3,4,5,6,7,8,9,10,11,12,13,14,15,16,17,18,19,20,21];
+    const payload={v:1,id:'LEGAC',e:'2026 Legacy Christmas Lights',t:'Legacy',g:'line',th:'sweater',f:1,d:idx.map(i=>i.toString(36)).join('.')};
+    const enc=btoa(JSON.stringify(payload)).replace(/\+/g,'-').replace(/\//g,'_').replace(/=+$/,'');
+    const dec=B.decodeCard(enc);
+    const rt=D.slice(3,27);
+    const re=B.decodeCard(B.encodeCard({id:'ROUND',event:'E',team:'T',goal:'line',theme:'sweater',free:true,items:rt}));
+    return {len:D.length,defaultHasSmores:D.some(x=>smo.test(x)),legacyHasSmores:L.some(x=>smo.test(x)),maxWords,badLen,sawSmores,hist,
+      words:D.filter(B.isWordItem),cap:B.WORD_CAP,fbLen:fb.length,fbWords:fb.filter(B.isWordItem).length,
+      legacyFirst:dec.items[0],legacySecond:dec.items[1],legacyOk:dec.items[0]===L[49]&&dec.items[1]===L[50],
+      rtOk:re.items.join('|')===rt.join('|'),genItems:(document.querySelector('#gItems')||{}).value||''};
+  });
+  ok('M3 balance: S\'mores removed from default list (68 items)',bal.len===68&&!bal.defaultHasSmores&&bal.legacyHasSmores,JSON.stringify({len:bal.len,d:bal.defaultHasSmores}));
+  ok('M3 balance: word/phrase squares identified explicitly',['Merry Christmas','HOLY (the word)','JOY','PEACE','FAITH','HOPE','NOEL','BELIEVE'].every(w=>bal.words.some(x=>x.includes(w)))&&bal.words.length===8,JSON.stringify(bal.words));
+  ok('M3 balance: generated cards never exceed 3 word/phrase squares and are complete',bal.maxWords<=3&&bal.badLen===0&&bal.sawSmores===0&&bal.cap===3,JSON.stringify({max:bal.maxWords,badLen:bal.badLen,smores:bal.sawSmores,hist:bal.hist}));
+  ok('M3 balance: custom list without enough non-word items still fills the card (fallback)',bal.fbLen===24&&bal.fbWords>3,JSON.stringify({len:bal.fbLen,words:bal.fbWords}));
+  ok('M3 balance: legacy index-encoded card (with S\'mores at old index 49) still decodes correctly',bal.legacyOk,JSON.stringify({a:bal.legacyFirst,b:bal.legacySecond}));
+  ok('M3 balance: encodeCard/decodeCard round-trips new default items',bal.rtOk);
+  ok('M3 balance: generator item list does not offer S\'mores',!/mores/i.test(bal.genItems));
+  await ctx.close();
+
+  // --- Listen Live links ---
+  ({ctx,p}=await mk(390,844));
+  await p.goto(BASE);await p.waitForTimeout(300);
+  await p.fill('#gTeams','M3 Alpha\nM3 Bravo\nM3 Charlie');
+  await p.dispatchEvent('#gTeams','input');
+  const adminOpts=await p.evaluate(()=>[...document.querySelectorAll('#gAdmin option')].map(o=>o.textContent));
+  ok('M3 admin: generator offers None plus every team as the admin card',adminOpts.join('|')==='None|M3 Alpha|M3 Bravo|M3 Charlie'&&(await p.inputValue('#gAdmin'))==='',JSON.stringify(adminOpts));
+  await p.selectOption('#gAdmin','1');
+  await p.tap('#gGen');await p.waitForTimeout(700);
+  const m3cards=await p.evaluate(()=>{
+    const rows=[...document.querySelectorAll('#cardList .cardrow')];
+    return rows.map((r,i)=>{
+      const c=null;return {text:r.textContent};
+    });
+  });
+  // read links through the copy buttons
+  await p.evaluate(()=>{window.__copied=[];navigator.clipboard.writeText=async t=>{window.__copied.push(t)}});
+  const copies=[];
+  for(let i=0;i<3;i++){await p.locator('[data-gact=copy]').nth(i).tap();await p.waitForTimeout(150)}
+  const copied=await p.evaluate(()=>window.__copied.slice());
+  const stored=await p.evaluate(()=>{const g=JSON.parse(localStorage.getItem('xlb:gen')||'{}');return (g.cards||[]).map(c=>({id:c.id,team:c.team,at:c.at||'',atTest:c.atTest||''}))});
+  const genCardsM3=await p.evaluate(()=>(JSON.parse(localStorage.getItem('xlb:gen')||'{}').cards||[]));
+  ok('M3 admin: exactly one card (M3 Bravo) is designated admin with live + test 32-hex tokens',stored.filter(c=>c.at).length===1&&stored[1].team==='M3 Bravo'&&/^[0-9a-f]{32}$/.test(stored[1].at)&&/^[0-9a-f]{32}$/.test(stored[1].atTest)&&stored[1].at!==stored[1].atTest,JSON.stringify(stored.map(c=>({team:c.team,at:!!c.at}))));
+  ok('M3 admin: admin token is appended only to the admin card link',copied.length===3&&!/[?&#]at=/.test(copied[0])&&copied[1].includes('&at='+stored[1].at)&&!/[?&#]at=/.test(copied[2]),JSON.stringify(copied.map(u=>u.replace(/c=[^&]+/,'c=…'))));
+  ok('M3 admin: generated list labels the admin card',/Admin card/.test(m3cards[1].text)&&!/Admin card/.test(m3cards[0].text));
+  const frags=await p.evaluate(()=>{
+    const g=JSON.parse(localStorage.getItem('xlb:gen')||'{}');
+    return (g.cards||[]).map(c=>({team:c.team,play:location.origin+location.pathname+'#'+window.__bingo.cardFrag(c,c.wt)+(c.at?'&at='+c.at:''),test:location.origin+location.pathname+'#'+window.__bingo.cardFrag(c,c.wtTest)+'&qtest=1'+(c.atTest?'&at='+c.atTest:'')}));
+  });
+  // stay in the generator's browser context so the demo store keeps the registered admin controls
+
+  ({ctx,p}=await mk(390,844));
+  await p.goto(frags[0].play);await p.waitForTimeout(700);await dismissHelp(p);
+  const reg=await p.evaluate(()=>({finaleHidden:document.querySelector('#btnFinale').classList.contains('hidden'),listen:(()=>{const a=document.querySelector('#btnListen');return a?{href:a.getAttribute('href'),target:a.getAttribute('target'),rel:a.getAttribute('rel'),text:a.textContent}:null})(),health:(()=>{const h=document.querySelector('#syncHealth');return h?{hidden:h.classList.contains('hidden'),state:h.dataset.state,text:h.textContent}:null})()}));
+  ok('M3 admin: regular card without &at= never shows Skip to Finale',reg.finaleHidden);
+  ok('M3 radio: card action bar has Listen Live link to radio.html in a new tab',!!reg.listen&&reg.listen.href==='radio.html'&&reg.listen.target==='_blank'&&/noopener/.test(reg.listen.rel)&&/Listen Live/.test(reg.listen.text),JSON.stringify(reg.listen));
+  ok('M3 health: sync-health pill is visible on the card and shows Live when synced',!!reg.health&&!reg.health.hidden&&reg.health.state==='live'&&/Live/.test(reg.health.text),JSON.stringify(reg.health));
+  await p.screenshot({path:SS+'m3-card-regular-live.png'});
+  // offline
+  await ctx.setOffline(true);
+  await p.evaluate(()=>window.dispatchEvent(new Event('offline')));
+  await p.waitForTimeout(200);
+  const off=await p.evaluate(()=>{const h=document.querySelector('#syncHealth');return {state:h.dataset.state,text:h.textContent}});
+  ok('M3 health: offline shows Offline and notes marks stay saved locally',off.state==='offline'&&/Offline/.test(off.text)&&/saved/i.test(off.text),JSON.stringify(off));
+  await ctx.setOffline(false);
+  await p.evaluate(()=>window.dispatchEvent(new Event('online')));
+  await p.waitForTimeout(800);
+  const back=await p.evaluate(()=>document.querySelector('#syncHealth').dataset.state);
+  ok('M3 health: back online returns to Live',back==='live',back);
+  // reconnecting: demo store throws -> simulate by forcing poll failure is not possible in demo; use health hook by making localStorage fine.
+  const syncingSeen=await p.evaluate(async()=>{
+    // mark a square and sample the pill right away
+    const cell=[...document.querySelectorAll('#grid .cell')].find(c=>!c.classList.contains('marked')&&!c.classList.contains('free'));
+    cell.click();
+    const s1=document.querySelector('#syncHealth').dataset.state;
+    await new Promise(r=>setTimeout(r,600));
+    return {s1,s2:document.querySelector('#syncHealth').dataset.state};
+  });
+  ok('M3 health: after a mark the pill settles back to Live',syncingSeen.s2==='live',JSON.stringify(syncingSeen));
+  await ctx.close();
+
+  // verify mode hides pill and finale
+  ({ctx,p}=await mk(390,844));
+  // Fresh context: register the same generated cards (with the admin designation) in this context's demo store.
+  await p.goto(BASE);await p.waitForTimeout(300);
+  await p.evaluate(async(cards)=>{await window.BingoBoard.postRegister({event:cards[0].event,adminCardId:cards[1].id,adminToken:cards[1].at,adminTokenTest:cards[1].atTest,cards:cards.map(c=>({id:c.id,team:c.team,goal:c.goal,theme:c.theme,needed:c.needed,marked:c.marked,free:!!c.free,items:c.items,wt:c.wt,wtTest:c.wtTest}))},'demo')},genCardsM3);
+  await p.goto(frags[1].test);await p.waitForTimeout(700);await dismissHelp(p);
+  const adm=await p.evaluate(()=>({hidden:document.querySelector('#btnFinale').classList.contains('hidden'),text:document.querySelector('#btnFinale').textContent,at:window.__bingo.adminTok()}));
+  ok('M3 admin: admin card test link shows Skip to Finale button',!adm.hidden&&/Skip to Finale/.test(adm.text)&&/^[0-9a-f]{32}$/.test(adm.at),JSON.stringify(adm));
+  await p.screenshot({path:SS+'m3-admin-card.png'});
+  // cancel at step 1
+  await p.tap('#btnFinale');await p.waitForTimeout(200);
+  const step1=await p.evaluate(()=>{const m=document.querySelector('.modal');return m?m.textContent:''});
+  ok('M3 admin: first confirmation explains the finale is cued immediately',/Skip to Finale/.test(step1)&&/immediately|right away/.test(step1),step1.slice(0,160));
+  await p.locator('.modal [data-act=no]').tap();await p.waitForTimeout(200);
+  ok('M3 admin: cancelling step 1 does not trigger',/Skip to Finale/.test(await p.locator('#btnFinale').textContent()));
+  await p.tap('#btnFinale');await p.waitForTimeout(200);
+  await p.locator('#btnFinaleNext').tap();await p.waitForTimeout(200);
+  const step2=await p.evaluate(()=>{const m=document.querySelector('.modal');return m?m.textContent:''});
+  ok('M3 admin: second confirmation step is required',/Are you sure/.test(step2),step2.slice(0,160));
+  await p.locator('.modal [data-act=no]').tap();await p.waitForTimeout(200);
+  ok('M3 admin: cancelling step 2 does not trigger',/Skip to Finale/.test(await p.locator('#btnFinale').textContent()));
+  await p.tap('#btnFinale');await p.waitForTimeout(200);
+  await p.locator('#btnFinaleNext').tap();await p.waitForTimeout(200);
+  await p.locator('#btnFinaleConfirm').tap();await p.waitForTimeout(500);
+  const done=await p.evaluate(()=>({text:document.querySelector('#btnFinale').textContent,disabled:document.querySelector('#btnFinale').disabled}));
+  ok('M3 admin: confirming both steps triggers the finale and shows Finale Triggered',/Finale Triggered/.test(done.text)&&done.disabled,JSON.stringify(done));
+  await p.screenshot({path:SS+'m3-finale-triggered.png'});
+  const vurl=await p.evaluate(()=>window.__bingo.verifyUrl?null:null);
+  await p.reload();await p.waitForTimeout(700);
+  const persisted=await p.evaluate(()=>document.querySelector('#btnFinale').textContent);
+  ok('M3 admin: triggered state is remembered after reload (status view)',/Finale Triggered/.test(persisted),persisted);
+  await ctx.close();
+
+  // admin token on verify link must not show button; verify URL excludes at
+  ({ctx,p}=await mk(390,844));
+  await p.goto(frags[1].play);await p.waitForTimeout(700);await dismissHelp(p);
+  const liveAdmin=await p.evaluate(()=>({hidden:document.querySelector('#btnFinale').classList.contains('hidden'),text:document.querySelector('#btnFinale').textContent}));
+  ok('M3 admin: live admin link shows Skip to Finale, independent of the test trigger',!liveAdmin.hidden&&/Skip to Finale/.test(liveAdmin.text),JSON.stringify(liveAdmin));
+  const badTok=await p.evaluate(()=>location.href);
+  await ctx.close();
+  ({ctx,p}=await mk(390,844));
+  await p.goto(frags[1].play.replace(/&at=[0-9a-f]{32}/,'&at=nothex'));await p.waitForTimeout(600);
+  ok('M3 admin: invalid &at= value does not show Skip to Finale',await p.evaluate(()=>document.querySelector('#btnFinale').classList.contains('hidden')));
+  await ctx.close();
+
+  ({ctx,p}=await mk(390,844));
+  await p.goto('http://localhost:8765/leaderboard.html');await p.waitForTimeout(500);
+  const lb=await p.evaluate(()=>{const a=document.querySelector('#lbListen');return a?{href:a.getAttribute('href'),target:a.getAttribute('target'),rel:a.getAttribute('rel'),text:a.textContent,visible:!!a.offsetParent}:null});
+  // status contract in the demo/mock mirror: exact public columns, request_id format
+  ({ctx,p}=await mk(390,844));
+  await p.goto(BASE);await p.waitForTimeout(300);
+  const st=await p.evaluate(async(cards)=>{
+    const B=window.BingoBoard,ev='2026 M3 Status Christmas Lights';
+    await B.postRegister({event:ev,adminCardId:cards[1].id,adminToken:cards[1].at,adminTokenTest:cards[1].atTest,cards:cards.map(c=>({id:c.id,team:c.team,goal:c.goal,theme:c.theme,needed:c.needed,marked:c.marked,free:!!c.free,items:c.items,wt:c.wt,wtTest:c.wtTest}))},'demo');
+    const before=await B.fetchEventControlStatus(ev,true);
+    const t=await B.postSkipToFinale(ev,cards[1].id,true,cards[1].atTest,'dev_e2e');
+    const after=await B.fetchEventControlStatus(ev,true);
+    const live=await B.fetchEventControlStatus(ev,false);
+    return {before:before.data,t:t.data,after:after.data,live:live.data};
+  },genCardsM3);
+  const cols='event,event_key,request_id,skip_to_finale,skip_to_finale_at,skip_to_finale_seq,test,triggered_at,updated_at';
+  ok('M3 status: event_control_status exposes exactly the 9 aligned public columns',!!st.after&&Object.keys(st.after).sort().join(',')===cols&&Object.keys(st.before).sort().join(',')===cols,JSON.stringify(st.after&&Object.keys(st.after).sort()));
+  ok('M3 status: before trigger skip_to_finale=false and request_id/triggered_at are null',st.before.skip_to_finale===false&&st.before.request_id===null&&st.before.triggered_at===null,JSON.stringify(st.before));
+  ok('M3 status: after trigger skip_to_finale=true, triggered_at=skip_to_finale_at, request_id=<event_key>:test:<seq>',st.after.skip_to_finale===true&&st.after.triggered_at===st.after.skip_to_finale_at&&st.after.request_id===st.after.event_key+':test:'+st.after.skip_to_finale_seq&&st.t.request_id===st.after.request_id,JSON.stringify({after:st.after,t:st.t}));
+  ok('M3 status: live row stays untriggered when only the test admin card triggers',st.live&&st.live.skip_to_finale===false&&st.live.request_id===null,JSON.stringify(st.live));
+  await ctx.close();
+
+  // verification link of the admin card never carries the admin token; verify view hides pill + finale
+  ({ctx,p}=await mk(390,844));
+  await p.goto(frags[1].play);await p.waitForTimeout(700);await dismissHelp(p);
+  const vu=await p.evaluate(()=>{const S=window.__bingo.state;S.locked=S.locked||{ms:Date.now(),iso:new Date().toISOString(),local:''};return window.__bingo.verifyUrl()});
+  ok('M3 admin: verification URL never includes the admin token',!/[?&#]at=/.test(vu),vu.replace(/c=[^&]+/,'c=…'));
+  await p.goto(vu+'&at='+genCardsM3[1].at);await p.waitForTimeout(600);
+  const vv=await p.evaluate(()=>({verify:!document.querySelector('#verifyBanner').classList.contains('hidden'),finaleHidden:document.querySelector('#btnFinale').classList.contains('hidden'),healthHidden:document.querySelector('#syncHealth').classList.contains('hidden')}));
+  ok('M3 admin: verification view hides Skip to Finale and the sync-health pill even with &at=',vv.verify&&vv.finaleHidden&&vv.healthHidden,JSON.stringify(vv));
+  await ctx.close();
+
+  ok('M3 radio: leaderboard header has Listen Live link to radio.html in a new tab',!!lb&&lb.href==='radio.html'&&lb.target==='_blank'&&/noopener/.test(lb.rel)&&lb.visible,JSON.stringify(lb));
+  await ctx.close();
 }
 
 await b.close();

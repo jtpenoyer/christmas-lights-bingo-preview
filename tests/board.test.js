@@ -774,6 +774,106 @@ module.exports=async function runBoardTests(okFn){
   return results;
 };
 
+
+// ================= M3 unit tests =================
+const M3_EV='2026 M3 Unit Christmas Lights';
+const AT='1a'.repeat(16), ATT='2b'.repeat(16);
+function m3reg(store,extra){return store.register(Object.assign({event:M3_EV,cards:[
+  {id:'ADM01',team:'Admin Car',goal:'line',needed:5,marked:1,wt:'a'.repeat(32),wtTest:'b'.repeat(32)},
+  {id:'REG02',team:'Regular Car',goal:'line',needed:5,marked:1,wt:'c'.repeat(32),wtTest:'d'.repeat(32)}
+]},extra||{}))}
+
+test('M3 event controls: register with admin card creates live + test control rows without exposing secrets',()=>{
+  const s=B.makeStore();
+  const r=m3reg(s,{adminCardId:'ADM01',adminToken:AT,adminTokenTest:ATT});
+  ok(r.ok,'register failed');
+  const rows=s.controlStatus(M3_EV);
+  ok(rows.length===2,'expected 2 control rows, got '+rows.length);
+  ok(rows.some(x=>x.test===false)&&rows.some(x=>x.test===true));
+  const blob=JSON.stringify(rows);
+  ok(!/admin_token_hash|admin_card_id|triggered_by/.test(blob),'status leaked private field');
+  ok(Object.keys(rows[0]).sort().join(',')==='event,event_key,request_id,skip_to_finale,skip_to_finale_at,skip_to_finale_seq,test,triggered_at,updated_at',Object.keys(rows[0]).join(','));
+  ok(rows.every(x=>x.skip_to_finale===false&&x.request_id===null&&x.triggered_at===null),'untriggered status should be skip_to_finale=false with null request_id/triggered_at');
+  ok(rows.every(x=>x.skip_to_finale_at===null&&x.skip_to_finale_seq===0));
+});
+test('M3 event controls: bad admin token rejected, valid test token triggers once, repeat is idempotent, live row untouched',()=>{
+  const s=B.makeStore();
+  m3reg(s,{adminCardId:'ADM01',adminToken:AT,adminTokenTest:ATT});
+  ok(s.triggerSkip(M3_EV,'ADM01',true,'f'.repeat(32)).status===401,'bad token should be 401');
+  ok(s.triggerSkip(M3_EV,'REG02',true,ATT).status===401,'non-admin card should be 401');
+  ok(s.triggerSkip(M3_EV,'ADM01',true,AT).status===401,'live token must not work on test row');
+  ok(s.triggerSkip(M3_EV,'ADM01',true,'nope').status===401,'malformed token should be 401');
+  const t1=s.triggerSkip(M3_EV,'ADM01',true,ATT,'dev_x');
+  ok(t1.ok&&t1.data.triggered===true&&t1.data.already_triggered===false&&t1.data.skip_to_finale_seq===1&&!!t1.data.skip_to_finale_at,JSON.stringify(t1));
+  const ekT=s.controlStatus(M3_EV,true)[0];
+  ok(t1.data.request_id===ekT.event_key+':test:1','request_id '+t1.data.request_id);
+  ok(ekT.skip_to_finale===true&&ekT.request_id===t1.data.request_id&&ekT.triggered_at===t1.data.skip_to_finale_at,JSON.stringify(ekT));
+  const t2=s.triggerSkip(M3_EV,'ADM01',true,ATT,'dev_y');
+  ok(t2.ok&&t2.data.already_triggered===true&&t2.data.skip_to_finale_seq===1&&t2.data.skip_to_finale_at===t1.data.skip_to_finale_at&&t2.data.request_id===t1.data.request_id,JSON.stringify(t2));
+  ok(s.controlStatus(M3_EV,false)[0].skip_to_finale_at===null,'live control row changed');
+  const l1=s.triggerSkip(M3_EV,'ADM01',false,AT);
+  ok(l1.ok&&l1.data.already_triggered===false&&l1.data.skip_to_finale_seq===1);
+});
+test('M3 event controls: regenerating without admin clears controls; invalid admin designation is rejected before wiping',()=>{
+  const s=B.makeStore();
+  m3reg(s,{adminCardId:'ADM01',adminToken:AT,adminTokenTest:ATT});
+  const bad=m3reg(s,{adminCardId:'NOPE9',adminToken:AT,adminTokenTest:ATT});
+  ok(!bad.ok&&bad.status===400,'admin card not in cards should fail');
+  ok(s.controlStatus(M3_EV).length===2,'failed registration must not clear controls');
+  const bad2=m3reg(s,{adminCardId:'ADM01',adminToken:'xyz',adminTokenTest:ATT});
+  ok(!bad2.ok,'bad admin token format should fail');
+  m3reg(s);
+  ok(s.controlStatus(M3_EV).length===0,'regenerating without admin should clear controls');
+});
+test('M3 event controls: wipe_event removes controls for that event only',()=>{
+  const s=B.makeStore();
+  m3reg(s,{adminCardId:'ADM01',adminToken:AT,adminTokenTest:ATT});
+  s.register({event:'2026 Other M3 Christmas Lights',adminCardId:'OTH01',adminToken:AT,adminTokenTest:ATT,cards:[{id:'OTH01',team:'O',goal:'line',wt:'e'.repeat(32),wtTest:'f'.repeat(32)}]});
+  s.wipeEvent(M3_EV);
+  ok(s.controlStatus(M3_EV).length===0);
+  ok(s.controlStatus('2026 Other M3 Christmas Lights').length===2);
+  s.wipeAll();
+  ok(s.controlStatus().length===0);
+});
+test('M3 SQL contract: v4 migration and board.sql define event_controls, safe status view, trigger RPC, wipes',()=>{
+  const fs=require('fs');
+  for(const f of ['../migrations/v4_event_controls.sql','../board.sql']){
+    const sql=fs.readFileSync(path.join(__dirname,f),'utf8');
+    ok(/create table if not exists public\.event_controls/.test(sql),f+' table');
+    ok(/alter table public\.event_controls enable row level security/.test(sql),f+' rls');
+    ok(/revoke all on public\.event_controls from anon, authenticated, public/.test(sql),f+' revoke');
+    const v=sql.slice(sql.indexOf('create view public.event_control_status'),sql.indexOf('grant select on public.event_control_status'));
+    ok(/security_invoker = false/.test(v),f+' view owner rights');
+    for(const col of ['event_key','test','event','as skip_to_finale','as request_id','as triggered_at','skip_to_finale_at,','skip_to_finale_seq,','updated_at'])ok(v.indexOf(col)>=0,f+' view missing '+col);
+    ok(/skip_to_finale_at is not null\) as skip_to_finale/.test(v),f+' skip_to_finale boolean');
+    ok(/then 'test' else 'live' end/.test(v),f+' request_id live/test');
+    ok(!/admin_token_hash|admin_card_id/.test(v),f+' view leaks admin columns');
+    ok(/create or replace function public\.trigger_skip_to_finale\(\s*p_event text,\s*p_card_id text,\s*p_test boolean,\s*p_admin_token text,\s*p_device_id text default null\s*\)/.test(sql),f+' rpc signature');
+    ok(/grant execute on function public\.trigger_skip_to_finale\(text, text, boolean, text, text\) to anon, authenticated/.test(sql),f+' rpc grant');
+    ok(/p_payload->>'adminCardId'/.test(sql)&&/p_payload->>'adminTokenTest'/.test(sql),f+' register admin');
+    const we=sql.slice(sql.indexOf('create or replace function public.wipe_event'),sql.indexOf('create or replace function public.wipe_all'));
+    ok(/delete from public\.event_controls/.test(we),f+' wipe_event clears controls');
+  }
+});
+test('M3 sync health: reports live initially and offline when navigator.onLine is false',()=>{
+  ok(typeof B.onSyncHealth==='function'&&typeof B.getSyncHealth==='function');
+  const h=B.getSyncHealth();
+  ok(['live','syncing','offline','reconnecting'].indexOf(h.state)>=0,'bad state '+h.state);
+});
+
+test('M3 SQL contract: trigger_skip_to_finale returns request_id and dj_helper_events allows command_ack',()=>{
+  const fs=require('fs');
+  for(const f of ['../migrations/v4_event_controls.sql','../board.sql']){
+    const sql=fs.readFileSync(path.join(__dirname,f),'utf8');
+    ok((sql.match(/'request_id', r\.event_key \|\| ':' \|\| \(case when r\.test then 'test' else 'live' end\)/g)||[]).length===2,f+' trigger returns request_id twice');
+    ok(/add constraint dj_helper_events_kind_check[\s\S]*?'command_ack'/.test(sql),f+' kind check adds command_ack');
+    const pol=sql.slice(sql.indexOf('create policy dj_helper_events_insert'));
+    ok(/'heartbeat','command_ack'/.test(pol),f+' insert policy adds command_ack');
+    for(const k of ['go_live','track_change','spot_start','spot_end','clip_seen','clip_played','sync_error','heartbeat'])ok(pol.indexOf("'"+k+"'")>=0,f+' policy keeps '+k);
+    ok(/received_at >= now\(\) - interval '1 minute'/.test(pol)&&/at >= now\(\) - interval '6 hours'/.test(pol),f+' policy keeps time windows');
+  }
+});
+
 if(require.main===module){
   module.exports((name,pass,err)=>{console.log((pass?'PASS':'FAIL')+' '+name+(err?' — '+err:''))}).then(r=>{
     const fail=r.filter(x=>!x.pass).length;

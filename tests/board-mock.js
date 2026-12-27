@@ -61,6 +61,11 @@ function createBoardMock(opts){
             const r=store.wipeAll();
             return send(200,JSON.stringify(r.removed||0),'application/json');
           }
+          if(name==='trigger_skip_to_finale'){
+            const r=store.triggerSkip(body.p_event||'',body.p_card_id||'',!!body.p_test,body.p_admin_token||'',body.p_device_id||null);
+            if(!r.ok)return send(r.status||401,{message:r.error||'not authorized',code:'42501'});
+            return send(200,r.data);
+          }
           if(name==='reset_card'){
             const r=store.reset(body.p_payload||body.payload||{},body.p_org_key,body.p_pw);
             if(!r.ok)return send(r.status||400,{message:r.error||'rejected'});
@@ -87,6 +92,22 @@ function createBoardMock(opts){
       const blob=JSON.stringify(rows);
       if(/"wt"|wt_hash|org_key_hash|primary_device_id|trivia_device_id/.test(blob))return send(500,{message:'private field leaked'});
       return send(200,rows);
+    }
+    if(req.method==='GET'&&url.pathname==='/rest/v1/event_control_status'){
+      let event=null,test=null;
+      url.searchParams.forEach((v,k)=>{
+        if(k==='event')event=String(v).replace(/^eq\./,'');
+        if(k==='test')test=String(v).replace(/^eq\./,'')==='true';
+      });
+      const rows=store.controlStatus(event,test);
+      const blob=JSON.stringify(rows);
+      const cols=Object.keys(rows[0]||{}).sort().join(',');
+      if(rows.length&&cols!=='event,event_key,request_id,skip_to_finale,skip_to_finale_at,skip_to_finale_seq,test,triggered_at,updated_at')return send(500,{message:'unexpected status columns '+cols});
+      if(/admin_token_hash|admin_card_id|triggered_by/.test(blob))return send(500,{message:'private field leaked'});
+      return send(200,rows);
+    }
+    if(req.method==='GET'&&url.pathname==='/rest/v1/event_controls'){
+      return send(401,{message:'permission denied for table event_controls'});
     }
     send(404,{message:'not found'});
   });

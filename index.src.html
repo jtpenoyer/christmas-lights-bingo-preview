@@ -51,6 +51,8 @@
     <label><input id="gFree" type="checkbox"> ⭐ Free center square</label>
     <label for="gCode">🔑 Organizer code (optional, keep it secret)</label><input id="gCode" type="text" autocomplete="off" maxlength="40" placeholder="e.g. rudolph42">
     <div style="display:flex;gap:8px;align-items:center;margin-top:4px"><span id="gCodeState" class="hint" style="flex:1"></span><button class="btn hidden" id="gCodeClear" type="button">✖ Remove code</button></div>
+    <label for="gAdmin">🛡️ Admin card (optional — gets the “Skip to Finale” button)</label><select id="gAdmin"><option value="">None</option></select>
+    <div class="hint">Pick at most one team to be the admin card. Only that team’s play link and test-mode link carry the secret admin token that unlocks the Skip to Finale button.</div>
     <div class="hint">Only needed to reset a card after it is locked in. Without a code, locked cards can never be reset. Only a scrambled fingerprint of the code goes into the card links.</div>
    </div>
    <div class="panel">
@@ -89,12 +91,15 @@
     <div class="hdr"><div class="team" id="cTeam"></div><div class="goalpill" id="cGoal"></div></div>
     <div id="lockBanner" class="lockbanner hidden"></div>
     <div id="roleBanner" class="rolebanner hidden"><span class="roletext">📱 Secondary device — another phone handles Lock In</span><button class="btn rolebtn" id="btnTakeOver" type="button">🔄 Take over Lock In</button></div>
+    <div id="syncHealth" class="synchealth hidden" role="status" aria-live="polite" data-state=""><span class="shdot" aria-hidden="true"></span><span class="shtext"></span></div>
     <div class="footer" id="cFooter">
      <button class="btn gold pulse hidden" id="btnLock">🔒 LOCK IN!</button>
      <button class="btn gold hidden" id="btnCert">🏆 Certificate</button>
      <button class="btn" id="btnBoard">📊 <span class="blbl">Leaderboard</span></button>
      <button class="btn" id="btnMenu">🎨 Theme</button>
      <button class="btn" id="btnHelp">❓ Help</button>
+     <a class="btn listenlive" id="btnListen" href="radio.html" target="_blank" rel="noopener">📻 Listen Live</a>
+     <button class="btn finalebtn hidden" id="btnFinale" type="button">⏭️ Skip to Finale</button>
     </div>
    </div>
    <div class="boardwrap" id="boardwrap"><div class="board" id="board"><div class="cardbanner" id="cBanner"></div><div class="letters"><span>B</span><span>I</span><span>N</span><span>G</span><span>O</span></div><div class="grid" id="grid"></div></div></div>

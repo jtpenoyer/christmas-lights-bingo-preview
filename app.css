@@ -248,3 +248,17 @@ body.boardpage .bgpat,body.boardpage .snow{position:fixed}
 .boardsync{position:fixed;left:50%;bottom:calc(10px + env(safe-area-inset-bottom,0px));transform:translateX(-50%);z-index:40;background:rgba(40,10,10,.88);color:#fff;font-size:12px;font-weight:700;letter-spacing:.02em;padding:6px 14px;border-radius:14px;max-width:min(92vw,440px);text-align:center;line-height:1.3;box-shadow:0 2px 8px rgba(0,0,0,.25);pointer-events:none;white-space:normal}
 .boardsync.hidden{display:none}
 #gWipeAll{font-size:14px}
+
+/* ---- M3: sync-health pill, Listen Live link, admin Skip to Finale ---- */
+a.btn.listenlive{text-decoration:none;display:inline-block;line-height:1.25}
+.synchealth{display:inline-flex;align-items:center;gap:6px;align-self:center;margin:2px auto 0;padding:2px 10px;border-radius:999px;background:rgba(255,255,255,.92);color:#222;border:2px solid rgba(0,0,0,.18);font-weight:800;font-size:clamp(11px,2.8vw,13px);line-height:1.3;max-width:100%}
+.synchealth .shdot{width:9px;height:9px;border-radius:50%;background:#999;flex:0 0 auto}
+.synchealth[data-state=live]{border-color:#1a8f3c}.synchealth[data-state=live] .shdot{background:#1a8f3c}
+.synchealth[data-state=syncing]{border-color:#d4a400}.synchealth[data-state=syncing] .shdot{background:#f0c000;animation:shpulse 1s infinite}
+.synchealth[data-state=offline]{border-color:#c8102e}.synchealth[data-state=offline] .shdot{background:#c8102e}
+.synchealth[data-state=reconnecting]{border-color:#e07000}.synchealth[data-state=reconnecting] .shdot{background:#f08a1a;animation:shpulse 1s infinite}
+@keyframes shpulse{50%{opacity:.35}}
+.btn.finalebtn{background:linear-gradient(#7a3cff,#4b1fb8);color:#fff;border:2px solid #fff}
+.btn.finalebtn.done{background:#1a8f3c;color:#fff}
+.btn.finalebtn[disabled]{opacity:.9;cursor:default}
+#card.land .footer #btnListen,#card.short .footer #btnListen,#card.land .footer #btnFinale{padding:7px 8px}

@@ -299,23 +299,88 @@ function makeStore(seed){
         kept.push(rows[i]);
       }
       rows.length=0;for(i=0;i<kept.length;i++)rows.push(kept[i]);
+      var cs=controlsOf(rows);for(i=cs.length-1;i>=0;i--)if(cs[i].eventKey===ek&&cs[i].event===ev)cs.splice(i,1);
       return {ok:true,status:200,removed:n};
     },
     wipeAll:function(){
       var n=0,kept=[],i;
       for(i=0;i<rows.length;i++){if(rows[i].seed)kept.push(rows[i]);else n++}
       rows.length=0;for(i=0;i<kept.length;i++)rows.push(kept[i]);
+      controlsOf(rows).length=0;
       return {ok:true,status:200,removed:n};
-    }
+    },
+    controls:function(){return controlsOf(rows)},
+    controlStatus:function(event,test){return listControlStatus(rows,event,test)},
+    triggerSkip:function(event,cardId,test,token,deviceId){return triggerSkipLocal(rows,event,cardId,test,token,deviceId)}
   };
 }
 
+/* Local mirror of the v4 event_controls rules (demo + mock). Controls live in
+   rows._controls on the store's row array (or a side array passed in). */
+var ctlSide=[];
+function controlsOf(rows){if(rows&&rows._controls)return rows._controls;if(!rows._controls){try{Object.defineProperty(rows,'_controls',{value:[],writable:true,enumerable:false})}catch(e){return ctlSide}}return rows._controls}
+function sha256HexLocal(t){
+  /* compact SHA-256 for token hashing in the local store */
+  var K=[0x428a2f98,0x71374491,0xb5c0fbcf,0xe9b5dba5,0x3956c25b,0x59f111f1,0x923f82a4,0xab1c5ed5,0xd807aa98,0x12835b01,0x243185be,0x550c7dc3,0x72be5d74,0x80deb1fe,0x9bdc06a7,0xc19bf174,0xe49b69c1,0xefbe4786,0x0fc19dc6,0x240ca1cc,0x2de92c6f,0x4a7484aa,0x5cb0a9dc,0x76f988da,0x983e5152,0xa831c66d,0xb00327c8,0xbf597fc7,0xc6e00bf3,0xd5a79147,0x06ca6351,0x14292967,0x27b70a85,0x2e1b2138,0x4d2c6dfc,0x53380d13,0x650a7354,0x766a0abb,0x81c2c92e,0x92722c85,0xa2bfe8a1,0xa81a664b,0xc24b8b70,0xc76c51a3,0xd192e819,0xd6990624,0xf40e3585,0x106aa070,0x19a4c116,0x1e376c08,0x2748774c,0x34b0bcb5,0x391c0cb3,0x4ed8aa4a,0x5b9cca4f,0x682e6ff3,0x748f82ee,0x78a5636f,0x84c87814,0x8cc70208,0x90befffa,0xa4506ceb,0xbef9a3f7,0xc67178f2];
+  var H=[0x6a09e667,0xbb67ae85,0x3c6ef372,0xa54ff53a,0x510e527f,0x9b05688c,0x1f83d9ab,0x5be0cd19];
+  var bytes=[],s=unescape(encodeURIComponent(String(t))),i;
+  for(i=0;i<s.length;i++)bytes.push(s.charCodeAt(i));
+  var bitLen=bytes.length*8;bytes.push(0x80);while(bytes.length%64!==56)bytes.push(0);
+  for(i=7;i>=0;i--)bytes.push(Math.floor(bitLen/Math.pow(2,i*8))&255);
+  function rr(x,n){return (x>>>n)|(x<<(32-n))}
+  for(var off=0;off<bytes.length;off+=64){
+    var w=[],j;
+    for(j=0;j<16;j++)w[j]=(bytes[off+j*4]<<24)|(bytes[off+j*4+1]<<16)|(bytes[off+j*4+2]<<8)|bytes[off+j*4+3];
+    for(j=16;j<64;j++){var s0=rr(w[j-15],7)^rr(w[j-15],18)^(w[j-15]>>>3),s1=rr(w[j-2],17)^rr(w[j-2],19)^(w[j-2]>>>10);w[j]=(w[j-16]+s0+w[j-7]+s1)|0}
+    var a=H[0],bb=H[1],c=H[2],d=H[3],e=H[4],f=H[5],g=H[6],h=H[7];
+    for(j=0;j<64;j++){var S1=rr(e,6)^rr(e,11)^rr(e,25),ch=(e&f)^(~e&g),t1=(h+S1+ch+K[j]+w[j])|0,S0=rr(a,2)^rr(a,13)^rr(a,22),mj=(a&bb)^(a&c)^(bb&c),t2=(S0+mj)|0;h=g;g=f;f=e;e=(d+t1)|0;d=c;c=bb;bb=a;a=(t1+t2)|0}
+    H[0]=(H[0]+a)|0;H[1]=(H[1]+bb)|0;H[2]=(H[2]+c)|0;H[3]=(H[3]+d)|0;H[4]=(H[4]+e)|0;H[5]=(H[5]+f)|0;H[6]=(H[6]+g)|0;H[7]=(H[7]+h)|0;
+  }
+  return H.map(function(x){return ('00000000'+(x>>>0).toString(16)).slice(-8)}).join('');
+}
+function registerControls(rows,payload,ev,ek,validateOnly){
+  var cs=controlsOf(rows),i;
+  var adminId=payload.adminCardId!=null?String(payload.adminCardId).trim():'';
+  if(adminId){
+    var tok=String(payload.adminToken||'').trim().toLowerCase(),tokT=String(payload.adminTokenTest||'').trim().toLowerCase();
+    if(!ID_RE.test(adminId))return {ok:false,status:400,error:'bad admin card id'};
+    if(!WT_RE.test(tok)||!WT_RE.test(tokT))return {ok:false,status:400,error:'bad admin token'};
+    var found=(payload.cards||[]).some(function(c){return c&&String(c.id)===adminId});
+    if(!found)return {ok:false,status:400,error:'admin card not in cards'};
+  }
+  if(validateOnly)return null;
+  for(i=cs.length-1;i>=0;i--)if(cs[i].eventKey===ek)cs.splice(i,1);
+  if(adminId){
+    var tok2=String(payload.adminToken||'').trim().toLowerCase(),tokT2=String(payload.adminTokenTest||'').trim().toLowerCase();
+    cs.push({eventKey:ek,test:false,event:ev,adminCardId:adminId,adminTokenHash:sha256HexLocal(tok2),skipAt:null,seq:0,device:null,updatedAt:new Date().toISOString()});
+    cs.push({eventKey:ek,test:true,event:ev,adminCardId:adminId,adminTokenHash:sha256HexLocal(tokT2),skipAt:null,seq:0,device:null,updatedAt:new Date().toISOString()});
+  }
+  return null;
+}
+function controlRequestId(c){return c.skipAt?(c.eventKey+':'+(c.test?'test':'live')+':'+String(c.seq)):null}
+function controlStatusRow(c){return {event_key:c.eventKey,test:!!c.test,event:c.event,skip_to_finale:!!c.skipAt,request_id:controlRequestId(c),triggered_at:c.skipAt,skip_to_finale_at:c.skipAt,skip_to_finale_seq:c.seq,updated_at:c.updatedAt}}
+function listControlStatus(rows,event,test){
+  var cs=controlsOf(rows);
+  return cs.filter(function(c){return (event==null||c.eventKey===eventKey(event))&&(test==null||!!c.test===!!test)}).map(controlStatusRow);
+}
+function triggerSkipLocal(rows,event,cardId,test,token,deviceId){
+  var ev=clipEvent(event),tok=String(token||'').trim().toLowerCase(),cs=controlsOf(rows),i,r=null;
+  var deny={ok:false,status:401,error:'not authorized'};
+  if(!ev||!ID_RE.test(String(cardId||''))||!WT_RE.test(tok))return deny;
+  for(i=0;i<cs.length;i++)if(cs[i].eventKey===eventKey(ev)&&!!cs[i].test===!!test)r=cs[i];
+  if(!r||r.adminCardId!==String(cardId)||r.adminTokenHash!==sha256HexLocal(tok))return deny;
+  if(r.skipAt)return {ok:true,status:200,data:{triggered:true,already_triggered:true,skip_to_finale_at:r.skipAt,skip_to_finale_seq:r.seq,request_id:controlRequestId(r)}};
+  r.skipAt=new Date().toISOString();r.seq=(r.seq||0)+1;r.device=deviceId?String(deviceId).slice(0,80):null;r.updatedAt=r.skipAt;
+  return {ok:true,status:200,data:{triggered:true,already_triggered:false,skip_to_finale_at:r.skipAt,skip_to_finale_seq:r.seq,request_id:controlRequestId(r)}};
+}
 function registerCards(rows,payload){
   payload=payload&&typeof payload==='object'?payload:{};
   var ev=clipEvent(payload.event),ek=eventKey(ev),cards=payload.cards||[],org=payload.orgKeyHash||null,i,c,marks,needed,marked,wt,wtt,now=Date.now();
   if(!ev)return {ok:false,status:400,error:'bad event'};
+  var ctl=registerControls(rows,payload,ev,ek,true);if(ctl)return ctl;
   /* wipe previous registered (non-seed) cards for this event */
   for(i=rows.length-1;i>=0;i--)if(rows[i].eventKey===ek&&rows[i].event===ev&&!rows[i].seed)rows.splice(i,1);
+  registerControls(rows,payload,ev,ek,false);
   for(i=0;i<cards.length;i++){
     c=cards[i]||{};
     wt=String(c.wt||'').toLowerCase();wtt=String(c.wtTest||'').toLowerCase();
@@ -764,9 +829,11 @@ function postReport(payload,wt){
   }catch(e){return Promise.resolve({ok:false,status:0,error:String(e&&e.message||e)})}
 }
 
+function demoControls(all){var rows=all._all||[];try{Object.defineProperty(rows,'_controls',{value:all._controls||[],writable:true,enumerable:false,configurable:true})}catch(e){}return rows}
 function demoStore(){
   var all=lsGet(DEMO_KEY,{});
   if(!all._all)all._all=[];
+  if(!all._controls)all._controls=[];
   return {
     upsert:function(payload,wt){
       var r=applyReport(all._all,payload,wt);
@@ -789,7 +856,9 @@ function demoStore(){
       return r;
     },
     register:function(payload){
-      var r=registerCards(all._all,payload);
+      var rows=demoControls(all);
+      var r=registerCards(rows,payload);
+      all._all=rows;all._controls=rows._controls||[];
       if(r.ok)lsSet(DEMO_KEY,all);
       return r;
     },
@@ -813,15 +882,19 @@ function demoStore(){
         if(all._all[i].eventKey===ek&&all._all[i].event===ev&&!all._all[i].seed){n++;continue}
         kept.push(all._all[i]);
       }
-      all._all=kept;lsSet(DEMO_KEY,all);
+      all._all=kept;
+      all._controls=(all._controls||[]).filter(function(c){return !(c.eventKey===ek&&c.event===ev)});
+      lsSet(DEMO_KEY,all);
       return {ok:true,status:200,removed:n};
     },
     wipeAll:function(){
       var kept=[],n=0,i;
       for(i=0;i<(all._all||[]).length;i++){if(all._all[i].seed)kept.push(all._all[i]);else n++}
-      all._all=kept;lsSet(DEMO_KEY,all);
+      all._all=kept;all._controls=[];lsSet(DEMO_KEY,all);
       return {ok:true,status:200,removed:n};
-    }
+    },
+    controlStatus:function(event,test){var rows=demoControls(all);return listControlStatus(rows,event,test)},
+    triggerSkip:function(event,cardId,test,token,deviceId){var rows=demoControls(all);var r=triggerSkipLocal(rows,event,cardId,test,token,deviceId);all._controls=rows._controls;lsSet(DEMO_KEY,all);return r}
   };
 }
 
@@ -887,6 +960,78 @@ function postResetCard(payload,orgKey,pw){
   return Promise.resolve(demoStore().reset(payload,orgKey,pw));
 }
 
+function postSkipToFinale(event,cardId,test,adminToken,deviceId){
+  var c=config(),p=activeProvider();
+  var body={p_event:eventName(event),p_card_id:String(cardId||''),p_test:!!test,p_admin_token:String(adminToken||'').toLowerCase(),p_device_id:deviceId||null};
+  if(p==='supabase')return httpRpc(c.supabaseUrl,c.supabaseAnonKey,'trigger_skip_to_finale',body);
+  if(p==='mock')return httpRpc(c.mockUrl,c.supabaseAnonKey||'local','trigger_skip_to_finale',body);
+  try{return Promise.resolve(demoStore().triggerSkip(event,cardId,test,adminToken,deviceId))}
+  catch(e){return Promise.resolve({ok:false,status:0,error:String(e&&e.message||e)})}
+}
+function fetchEventControlStatus(event,test){
+  var c=config(),p=activeProvider();
+  if(p==='demo'){
+    try{var rows=demoStore().controlStatus(event,test);return Promise.resolve({ok:true,status:200,data:rows.length?rows[0]:null})}
+    catch(e){return Promise.resolve({ok:false,status:0,error:String(e&&e.message||e)})}
+  }
+  var base=(p==='mock')?c.mockUrl:c.supabaseUrl,anon=(p==='mock')?(c.supabaseAnonKey||'local'):c.supabaseAnonKey;
+  var u=String(base).replace(/\/$/,'')+'/rest/v1/event_control_status?event=eq.'+encodeURIComponent(eventName(event))+'&test=eq.'+(test?'true':'false')+'&select=event_key,test,event,skip_to_finale_at,skip_to_finale_seq,updated_at';
+  return fetch(u,{headers:{'apikey':anon||'local','Authorization':'Bearer '+(anon||'local')}}).then(function(res){
+    if(!res.ok)return {ok:false,status:res.status,error:'status failed '+res.status};
+    return res.json().then(function(rows){
+      rows=(rows||[]).filter(function(r){return r&&r.event===eventName(event)});
+      return {ok:true,status:res.status,data:rows.length?rows[0]:null};
+    });
+  }).catch(function(e){return {ok:false,status:0,error:String(e&&e.message||e)}});
+}
+
+
+/* ---- M3: visible sync-health (live / syncing / offline / reconnecting) ---- */
+var healthListeners=[],healthInflight=0,healthWriteFailed=false,healthPollFailed=false,healthLastOk=0,healthRetryTimer=null;
+function isOffline(){try{return typeof navigator!=='undefined'&&navigator.onLine===false}catch(e){return false}}
+function activeQueueState(){
+  var q=readQueue(),pending=false,backoff=false,now=Date.now(),i;
+  for(i=0;i<q.length;i++){
+    var e=q[i];if(!e)continue;
+    if(activeCard&&!isActiveItem(e))continue;
+    pending=true;
+    if(e.nextTry&&now<e.nextTry)backoff=true;
+  }
+  return {pending:pending,backoff:backoff};
+}
+function computeSyncHealth(){
+  if(isOffline())return 'offline';
+  var qs=activeQueueState();
+  if(healthWriteFailed||healthPollFailed||qs.backoff)return 'reconnecting';
+  if(healthInflight>0||qs.pending||flushing)return 'syncing';
+  return 'live';
+}
+var healthLastSent='';
+function emitSyncHealth(force){
+  var st=computeSyncHealth();
+  if(!force&&st===healthLastSent)return st;
+  healthLastSent=st;
+  for(var i=0;i<healthListeners.length;i++){try{healthListeners[i]({state:st,online:!isOffline(),lastOkMs:healthLastOk,pending:activeQueueState().pending})}catch(e){}}
+  return st;
+}
+function onSyncHealth(fn){if(typeof fn==='function'){healthListeners.push(fn);try{fn({state:computeSyncHealth(),online:!isOffline(),lastOkMs:healthLastOk})}catch(e){}}}
+function getSyncHealth(){return {state:computeSyncHealth(),online:!isOffline(),lastOkMs:healthLastOk}}
+function healthBegin(){healthInflight++;emitSyncHealth()}
+function healthEndWrite(ok){healthInflight=Math.max(0,healthInflight-1);if(ok){healthWriteFailed=false;healthLastOk=Date.now()}else healthWriteFailed=true;emitSyncHealth();scheduleHealthRetry()}
+function healthPollResult(ok){if(ok){healthPollFailed=false;healthLastOk=Date.now()}else healthPollFailed=true;emitSyncHealth()}
+/* While something is backed off or failed, re-check periodically and retry due entries. */
+function scheduleHealthRetry(){
+  if(healthRetryTimer||typeof setTimeout!=='function')return;
+  var qs=activeQueueState();
+  if(!qs.pending&&!healthWriteFailed&&!healthPollFailed)return;
+  healthRetryTimer=setTimeout(function(){
+    healthRetryTimer=null;
+    if(!isOffline()&&!flushing){try{flushQueue()}catch(e){}}
+    emitSyncHealth();
+    scheduleHealthRetry();
+  },2000);
+}
+
 /* ---- offline queue: never throws into the card UI ---- */
 function readQueue(){var q=lsGet(QUEUE_KEY,[]);return Array.isArray(q)?q:[]}
 function writeQueue(q){lsSet(QUEUE_KEY,q)}
@@ -901,10 +1046,12 @@ function enqueue(payload,wt,mode){
     for(i=0;i<q.length;i++)if(q[i]&&q[i].payload&&q[i].payload.id===payload.id&&!!q[i].payload.test===!!payload.test){
       /* a queued lock-in is never replaced by an older, unlocked state */
       if(q[i].payload.locked&&!(payload&&payload.locked))return;
-      q[i]=item;writeQueue(q);return
+      q[i]=item;writeQueue(q);try{emitSyncHealth()}catch(e){}
+      return
     }
     q.push(item);writeQueue(q);
   }catch(e){}
+  try{emitSyncHealth()}catch(e){}
 }
 
 var flushing=false,authFailCount=0,syncListeners=[],cardStateListeners=[],queueSeq=0;
@@ -992,17 +1139,21 @@ function isDeadCardRejection(status,error){
 function flushQueue(){
   if(flushing)return Promise.resolve();
   flushing=true;
+  var flushDone=function(v){try{emitSyncHealth();scheduleHealthRetry()}catch(e){}return v};
   var attempted={},q;
   function next(){
     q=readQueue();
-    if(!q.length){flushing=false;return Promise.resolve()}
+    if(!q.length){flushing=false;return Promise.resolve().then(flushDone)}
     var idx=nextReadyIndex(q,attempted);
-    if(idx<0){flushing=false;return Promise.resolve()}
+    if(idx<0){flushing=false;return Promise.resolve().then(flushDone)}
     var item=q[idx];
     if(!item){q.splice(idx,1);writeQueue(q);return next()}
     attempted[entryKey(item,idx)]=1;
     var sendFn=(item.mode==='sync')?postSyncCard:postReport;
+    var trackHealth=isActiveItem(item)||!activeCard;
+    if(trackHealth)healthBegin();
     return sendFn(item.payload,item.wt||item.wk).then(function(r){
+      if(trackHealth)healthEndWrite(!!(r&&(r.ok||(r.status>=400&&r.status<500))));
       if(r&&r.ok){
         authFailCount=0;
         removeSent(item);
@@ -1040,7 +1191,7 @@ function flushQueue(){
       /* 5xx / 408: keep it queued and retry on a later flush; try other cards now */
       bumpSent(item,null);
       return next();
-    }).catch(function(){bumpSent(item,null);flushing=false});
+    }).catch(function(){if(trackHealth)healthEndWrite(false);bumpSent(item,null);flushing=false;scheduleHealthRetry()});
   }
   return next();
 }
@@ -1126,14 +1277,16 @@ function subscribeCardState(card,test,wt,onState,opts){
       inflight=false;
       if(stopped)return;
       if(r&&r.ok&&r.data){
+        healthPollResult(true);
         if(typeof onState==='function')onState(r.data);
       }else if(r&&isDeadCardRejection(r.status,r.error)){
+        healthPollResult(true);
         if(activeCard===cardKey(card.id,card.event,!!test)){
           activeRejected=true;
           setSyncStatus('outdated',r.status);
         }
-      }
-    }).catch(function(){inflight=false});
+      }else healthPollResult(false);
+    }).catch(function(){inflight=false;healthPollResult(false)});
   }
   function arm(){if(timer)clearInterval(timer);timer=setInterval(tick,every)}
   function onVis(){if(typeof document!=='undefined'&&document.visibilityState==='visible')tick()}
@@ -1228,6 +1381,10 @@ var api={
   reportProgress:reportProgress,
   syncProgress:syncProgress,
   onSyncStatus:onSyncStatus,
+  onSyncHealth:onSyncHealth,
+  getSyncHealth:getSyncHealth,
+  postSkipToFinale:postSkipToFinale,
+  fetchEventControlStatus:fetchEventControlStatus,
   onCardState:onCardState,
   setActiveCard:setActiveCard,
   subscribe:subscribe,
@@ -1246,7 +1403,8 @@ if(typeof module!=='undefined'&&module.exports)module.exports=api;
 root.BingoBoard=api;
 
 if(typeof addEventListener==='function'){
-  addEventListener('online',function(){try{flushQueue()}catch(e){}});
+  addEventListener('online',function(){try{flushQueue()}catch(e){}try{emitSyncHealth()}catch(e){}});
+  addEventListener('offline',function(){try{emitSyncHealth()}catch(e){}});
   addEventListener('visibilitychange',function(){if(typeof document!=='undefined'&&document.visibilityState==='visible')try{flushQueue()}catch(e){}});
 }
 })(typeof window!=='undefined'?window:typeof global!=='undefined'?global:this);
