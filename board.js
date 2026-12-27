@@ -1329,7 +1329,7 @@ function boardStatusView(st,now){
 }
 function boardStatusHtml(st,now){
   var v=boardStatusView(st,now),cls=v.tone==='ok'?'live':v.tone==='progress'?'progress':'offline';
-  return '<div class="board-flag status '+cls+'" data-tone="'+v.tone+'" role="status"><span class="sfdot" aria-hidden="true"></span><span class="sftext">'+v.text+'</span></div>';
+  return '<div class="board-flag status-pill '+cls+'" data-tone="'+v.tone+'" role="status"><span class="sfdot" aria-hidden="true"></span><span class="sftext">'+v.text+'</span></div>';
 }
 
 function subscribe(event,test,onRows,opts){
