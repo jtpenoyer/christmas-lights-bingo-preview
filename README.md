@@ -1,76 +1,81 @@
-# Christmas Lights Bingo (prototype)
+# Christmas Lights Bingo — v0.2 Card Manager
 
-Single self-contained file: **index.html** (inline CSS/JS + embedded QR generator, no CDN, no backend).
-Source pieces: index.src.html, app.css, app.js, qr.js -> `node build.js` rebuilds index.html.
+> **This is the v0.2 preview repository**, published at [https://jtpenoyer.github.io/christmas-lights-bingo-preview/](https://jtpenoyer.github.io/christmas-lights-bingo-preview/). It is **not the official live site**, which is [jtpenoyer/christmas-lights-bingo](https://github.com/jtpenoyer/christmas-lights-bingo) ([official site](https://jtpenoyer.github.io/christmas-lights-bingo/)).
 
-## Use
-1. Host index.html on any static host (GitHub Pages, Netlify Drop, Cloudflare Pages, etc.).
-2. Open the hosted URL -> generator. Enter event name, one team/vehicle per line, goal, theme, free center, item list.
-3. Generate -> per-card Share (text/email via share sheet), Copy link, QR, Open. "Share all links" sends a list.
-4. Each family opens its own link. The whole card (items, goal, theme, team, id) is inside the link (#c=...).
-   Marks, lock-in and timestamp save in that browser's localStorage under the card ID.
+Card Manager is a static web app for creating and playing shared bingo cards. Organizers choose a Card Pack, optionally add regional items, and share one signed link or QR code per team or vehicle. The built `index.html` and `leaderboard.html` include their own CSS, JavaScript, and QR generator; live sync uses Supabase.
 
-Tap = mark. Double-tap a marked square = un-mark. When the goal is complete, a prompt asks to lock in;
-lock-in records the time (local with seconds + ISO) and freezes the card. The certificate can be sent to the group chat (share sheet with the image + a short announcement, or SMS with the text) or copied as a PNG. A read-only verification link (`&w=` / `&ws=`) still exists in the app, but it is not included in the shared text.
+- [Preview card generator](https://jtpenoyer.github.io/christmas-lights-bingo-preview/)
+- [Preview leaderboard](https://jtpenoyer.github.io/christmas-lights-bingo-preview/leaderboard.html)
+- [Preview standalone radio](https://jtpenoyer.github.io/christmas-lights-bingo-preview/radio.html)
 
-Tests: /workspace/bingo-test/e2e.js (Playwright). Results: test-results.txt. Screenshots: screenshots-review/.
+## Swappable Card Packs
 
-## v2 (review fixes)
-- Organizer code (generator, optional): only a 10-char HMAC fingerprint goes in each card. Locked cards hide Reset; "Organizer reset" appears only if a code was set and requires it.
-- Right after lock-in the certificate opens with “📲 Send certificate to group chat” (share sheet with the certificate image + a short announcement, or SMS with the text). The shared text is only `🎄` plus the playful theme line, or `🧪 TEST 🎄` plus the line in test mode. The announcement’s time is a short local time with seconds (no date or time zone). The official result is the lock-in timestamp on the certificate image; ties go to the first certificate image posted in the group chat. The bottom of the certificate has only Copy Image and Close.
-- Links are signed: `#c=<payload>&s=<hmac16>`; verification links add `&w=<marks>.<ms>&ws=<hmac16>`. HMAC-SHA256 keyed with a build constant (build.js, override with BINGO_SIGN_KEY; changing it invalidates old links). Mismatch, missing signature, or impossible lock time (before card creation / in the future) shows a red MODIFIED CARD banner and flags the certificate text.
-- Text floor 11px: wider landscape board, compact short-landscape sidebar, emoji-inline/tight modes, soft-hyphen dictionary used only when whole words would get small, shorter default labels.
-- SMS fallback: iOS `sms:?&body=`, others `sms:?body=`.
-- Generator warns on labels > 26 chars and when card links get too long/dense for QR (per row, summary, and in the QR modal).
-- v2.1: generator stores only a derived code key (never the plaintext organizer code; legacy plaintext is migrated on open); "Remove code" button; tamper banner text cleared on genuine links; e2e covers 844x344.
+The registry in `packs/card-packs.js` keeps themes, card items, trivia, visual effects, and user-facing copy separate from the core Card Manager. The first complete pack, `packs/christmas-lights-bingo.js`, declares the manifest `experience_id: "christmas-lights-bingo"` and `version: "1.0.0"`, which pairs it 1:1 with the matching Bingo DJ Story Pack.
 
-## Live
-https://jtpenoyer.github.io/christmas-lights-bingo/
+Its themes include Ugly Sweater, Rudolph, Griswold Vacation, Winter Wonderland, Candy Cane Lane, and Mean One, with pack-controlled snow and light effects. To add another experience, register a Card Pack with `registerCardPack()` and include its file in `build.js`.
 
-Tests: serve this folder on http://localhost:8765 (python3 -m http.server 8765), then `cd tests && npm i && npx playwright install chromium && node e2e.js`.
+## ZIP-tagged, searchable add-on Item Packs
 
-## Trivia lock-in (v3)
-When a team confirms lock-in, they get a 15-second multiple-choice Christmas trivia question. A correct answer records the finish time and opens the certificate. A wrong answer or a timeout plays a "Bah Humbug!" animation, unmarks the most recently marked square, and swaps in a new unused item (the link is re-signed so verification still works). The next lock-in attempt gets a new question (no repeats on a card until the bank is used up, then questions cycle). Each card in a batch gets a unique first question and its own shuffled order. Closing the app during a question counts as a timeout and does not skip to a new question; backgrounding continues the timer from a saved timestamp.
+Regional and time-specific items live in optional add-on Item Packs. The first is `packs/addons/co-noco-local-teams.js` (**Colorado / Northern Colorado Local Teams**), which contains local team items that were moved out of the base pack.
 
-Tests and screenshots use dummy questions (`TEST 1`, `TEST 2`, …) via `&qtest=1` so the real bank is not shown in QA.
+Before generating cards, organizers can search add-ons in the generator by 5-digit ZIP code, 3-digit ZIP prefix, metro tag, region, or keyword, then bundle selected packs into the card. Selected items are merged without duplicates, and each card still has at most three word/phrase squares. Legacy signed card links, including those containing items later moved to an add-on, continue to open and verify.
 
-The generator has an **🧪 Open in test mode** button on each card (for the organizer only). It opens the dummy question and stores marks separately so it will not change the real card. Share, Copy, QR, and Share all still send the real link.
+## `event_config` session boundary
 
-Card themes include a tileable pixel-knit Ugly Sweater, photo backgrounds for Rudolph (glowing nose) and Griswold Vacation (a house covered in white lights), plus **Mean One** — original lime-fur and Santa-suit textures, without any character likeness.
+Event and session settings pass through one `event_config` object, created by `createEventConfig()` and `resolveEventConfig()` in `packs/card-packs.js`. This separates event setup from card gameplay so future events can define their own sessions.
 
-## Leaderboard (prototype, `leaderboard` branch)
+| Field | Purpose |
+| --- | --- |
+| `event_id` | Identifies the event; maps to the existing event name and `event_key`. |
+| `pack_id` | Selects the Card Pack (default: `christmas-lights-bingo`). |
+| `addon_ids` | Lists the add-on Item Packs bundled into the cards. |
+| `max_cards` | Maximum number of cards allowed for an event (default: 120). |
+| `stream_url` | HTTP(S) live radio stream URL. |
+| `admin_token` / `admin_controls` | Designates the admin card and enables its controls, such as Skip to Finale. |
 
-A live, event-scoped leaderboard ranks teams from the same year + family name (for example “2026 Penoyer Family Christmas Lights”). Each card quietly reports its progress; marking a square is never blocked if the database is down (reports queue and retry). The board shows team, goal, squares still needed, squares marked, and lock status. Team names are capped at 40 characters in the generator (shared `TEAM_MAX` in `board.js`, also the database limit) so they stay readable on the card header and the board. The year-and-family field stays at 60 characters (`EVENT_INPUT_MAX`); the full event string is capped at 120 (`EVENT_MAX`). Over-long names from an older or handmade link are truncated before a report is sent. It never shows another team’s card items or trivia questions. Test-mode cards go to a separate, clearly labeled test board (`leaderboard.html?event=…&test=1`).
+The organizer password is required only for event and card setup (registering cards and clearing events), never for card updates. It is checked by the database and kept only in memory in the generator. Player cards update using their own per-card write token.
 
-Ranking:
-1. Locked-in (finished) teams first, earliest lock-in time at the top.
-2. Then fewest squares still needed to complete the goal (the shortest remaining path, min over every way to satisfy it).
-3. Ties break by most squares marked, then by most recent progress, then by team name.
-4. A team with exactly one square left flashes “ONE AWAY!”
+## Gameplay and sync
 
-Official certificate ties are still decided by the first certificate image posted in the group chat; the board is a live feed, not a replacement for that rule.
+1. Open the generator, choose the event, teams, goal, Card Pack, theme, add-ons, and items, then generate the cards.
+2. Share each card by text or email, copy its link, or use its QR code. **Share all links** sends the whole batch.
+3. Players tap a square to mark it and double-tap a marked square to unmark it. Completing the goal prompts the team to Lock In and answer a timed trivia question. A correct answer records the finish time, freezes the card, and opens a shareable certificate. A wrong answer or timeout removes the most recent mark and replaces that square with a new item.
 
-### Backend: Supabase (recommended)
+- **Bidirectional sync:** Card marks and item changes sync per cell through Supabase, and are also saved locally. Offline updates queue and retry when the connection returns. Only one primary device can Lock In and answer trivia; players can hand that role over to another device.
+- **Signed links:** Card links (`#c=<payload>&s=<hmac16>`) use HMAC-SHA256 to detect tampering. A modified card shows a **MODIFIED CARD** banner. Read-only verification links never include the card's write token.
+- **Skip to Finale:** A single designated admin card controls the finale. It reads `event_control_status` and can trigger Skip to Finale once through `trigger_skip_to_finale`, after confirmation.
+- **Live leaderboard:** Available as the standalone `leaderboard.html` and embedded on the back of each card. Finished teams rank first by earliest Lock In, followed by teams with the fewest squares remaining. The board never shows another team's card items or trivia questions. Test-mode cards use a separate test board.
 
-The site is a static GitHub Pages app, so the backend has to work from the browser with a public client key and tight rules. **Supabase** (free tier) is the best fit:
+## Mobile UX and performance
 
-- A single SQL script (`board.sql`) is the entire backend: a private table, a public view, and RPC functions. It has been applied to the `ChristmasLightsBingoLeaderboard` project as migrations `leaderboard_v1`, `leaderboard_v1_security`, `leaderboard_v2`, `leaderboard_v2_security`, and `leaderboard_v3` (frozen locked rows) (project ref `kyzbktbicjmxcgkcdrvh`, region `us-west-2`).
-- The generator registers every card when the cards are created. A report is accepted only for a card already registered to that event. Each card gets a random 32-hex write token in its link (`&wt=`), independent of the tamper-evidence signature (`&s=`). The database stores only a SHA-256 hash of the token; the public `board` view never exposes the token or the hash. Test-mode links use a separate token so a test card cannot be flipped onto the live board.
-- The generator password is required only for registering cards, wiping an event, and wiping all events. It is checked in those RPCs (a salted bcrypt hash in the database, never the plaintext). A card status report (`report_card`) never takes the password — only that card’s write token. The generator UI also has a password gate, but a client-side gate alone is bypassable; the database is what actually enforces it.
-- Lock-in time is the device clock (so lock-in still works offline). The database stores times as UTC timestamps / epoch milliseconds, truncated to the second, and rejects null, zero, or nonsense lock times. Once a card is locked, its board row is frozen: a report cannot unlock it, change the lock time, or change the team name, goal, squares needed, or squares marked. Any such report gets HTTP 409 (`card is locked`), and the card's offline queue drops 4xx responses instead of retrying them, so nothing loops. An identical re-send of the locked state (for example a retry) is accepted as a no-op. Only the organizer reset can unlock a card.
-- The write token (`&wt=`) is only in the play link the generator hands out (Share, Copy, QR, Open). The view-only verification link (`&w=` / `&ws=`) never carries it.
-- The generator password is kept only in memory for the open page (never in sessionStorage or localStorage), so a reload asks for it again. If the generator cannot read how many cards an event already has, it stops with an error instead of registering (which would wipe the event) without the confirm prompt.
-- The leaderboard page loads immediately, then refreshes once a minute, plus a 🔄 Refresh button and a refresh when the tab comes back into view. It has no link to the generator; only the organizer needs that page. The board, certificate, share text, and generator all show times in 24-hour form, to the second.
-- The project URL and the **anon / publishable** key are public config, the same class of values as a Firebase API key, and are already in `board-config.js` (`provider: 'supabase'`). The **service_role** key is a secret and must never be pasted into the app, a commit, or chat.
-- If those public values are cleared, the app falls back to clearly labeled **demo mode** (a simulated board on the device, plus sample teams for the default event).
+- **3D flip card:** The front shows the bingo card. The Info button flips it in 3D to reveal the live leaderboard, radio, sync and device handover, admin controls, theme, and help. With `prefers-reduced-motion`, the flip becomes a crossfade.
+- **Unified status pills:** Cards, leaderboards, and radio use the same green, amber, and red CSS status pills.
+- **Live radio:** Listen inline from the card or open the standalone `radio.html`. The inline audio element sits outside the flipping card, so flipping or marking squares does not interrupt playback. Radio icons show 🔇 when off, offline, or in error; 🔈 when connecting or reconnecting; and 🔊 when playing.
+- **Battery optimizations:**
+  - Card and leaderboard polling stop completely while the page is hidden, then refresh immediately and resume when it becomes visible.
+  - Active cards poll every 10 seconds by default; a player's own taps still sync immediately. `?syncMs=` overrides the interval for testing.
+  - Snow is generated only for the active view, and CSS animations pause while the page is hidden.
+  - Infinite animations use opacity changes instead of repainting shadows or filters.
+  - After a flip finishes, the inactive face is hidden and is restored just before the next flip.
 
-Optional, later: under **Project Settings → API**, restrict the anon key to the preview (and, after a merge, official) GitHub Pages origins. You do not need to re-run `board.sql` unless you start a new project; if you do, paste the full current `board.sql` once.
+## Backend
 
-`tests/live-supabase.js` runs against the live project with test-mode cards only. It never calls `wipe_all` with the real password: it creates uniquely named probe events, removes only those with `wipe_event` at start, end, and on failure, and checks that every other row (including the official event) is unchanged.
-`tests/live-ui-probes.js` drives the live generator, a test-mode card (offline lock and sync, post-lock tamper gets 409), and the live leaderboard under the same rules.
+Live sync and leaderboards use Supabase. `board.sql` contains the backend schema, and `migrations/` contains the bidirectional sync and event control migrations. Public client configuration is in `board-config.js`; clearing it switches the app to a local demo mode. Only the public anon/publishable key belongs in the app. Never commit a `service_role` key or the organizer password.
 
-Local unit tests do not need the live project: `node tests/board.test.js` covers the squares-needed math, ranking, event scoping, test-mode isolation, write-key rules, and the offline queue. `node tests/board-mock.js` is a local HTTP stand-in of the same REST API. The Playwright e2e suite forces demo mode so it never writes to the live database.
+## Build and test
 
-### Preview hosting
+From the repository root:
 
-The live site at https://jtpenoyer.github.io/christmas-lights-bingo/ stays on tagged **v1.0** (`main`, commit 75f9ffd) until this branch is deliberately merged. The preview repo at https://jtpenoyer.github.io/christmas-lights-bingo-preview/ serves this `leaderboard` branch live against the Supabase project (not demo mode).
+```sh
+node build.js                 # rebuilds index.html and leaderboard.html
+node tests/board.test.js      # sync, leaderboard, admin, and battery unit tests
+node tests/packs.test.js      # Card Packs, add-on search, and event_config unit tests
+
+cd tests && npm i && npx playwright install chromium && cd ..
+python3 -m http.server 8765   # in a separate terminal, from the repository root
+node tests/e2e.js             # Playwright end-to-end tests
+```
+
+Edit the source files (`index.src.html`, `leaderboard.src.html`, `app.js`, `app.css`, `board.js`, `board.css`, `qr.js`, and `packs/`) rather than the generated HTML, then rebuild. `radio.html` is a standalone page maintained in the preview repository.
+
+The local unit tests and the Playwright suite do not write to the live database; the Playwright suite uses demo mode and a local mock. Test mode uses dummy trivia questions. Changing the signing key override `BINGO_SIGN_KEY` invalidates existing signed links.
