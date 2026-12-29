@@ -793,7 +793,7 @@ test('M3 event controls: register with admin card creates live + test control ro
   ok(rows.some(x=>x.test===false)&&rows.some(x=>x.test===true));
   const blob=JSON.stringify(rows);
   ok(!/admin_token_hash|admin_card_id|triggered_by/.test(blob),'status leaked private field');
-  ok(Object.keys(rows[0]).sort().join(',')==='event,event_key,game_started,game_started_at,request_id,skip_to_finale,skip_to_finale_at,skip_to_finale_seq,start_gate_enabled,start_request_id,start_seq,test,triggered_at,updated_at',Object.keys(rows[0]).join(','));
+  ok(Object.keys(rows[0]).sort().join(',')==='bingo_count,event,event_key,game_started,game_started_at,request_id,skip_finale_ack,skip_to_finale,skip_to_finale_at,skip_to_finale_seq,start_gate_enabled,start_request_id,start_seq,test,triggered_at,updated_at',Object.keys(rows[0]).join(','));
   ok(rows.every(x=>x.skip_to_finale===false&&x.request_id===null&&x.triggered_at===null),'untriggered status should be skip_to_finale=false with null request_id/triggered_at');
   ok(rows.every(x=>x.skip_to_finale_at===null&&x.skip_to_finale_seq===0));
 });
@@ -804,6 +804,19 @@ test('M3 event controls: bad admin token rejected, valid test token triggers onc
   ok(s.triggerSkip(M3_EV,'REG02',true,ATT).status===401,'non-admin card should be 401');
   ok(s.triggerSkip(M3_EV,'ADM01',true,AT).status===401,'live token must not work on test row');
   ok(s.triggerSkip(M3_EV,'ADM01',true,'nope').status===401,'malformed token should be 401');
+  const F=require('./finale-fixtures.js');
+  F.setMockBingos(s,M3_EV,false,3);
+  for(const n of [0,1,2]){
+    F.setMockBingos(s,M3_EV,true,n);
+    ok(s.controlStatus(M3_EV,true)[0].bingo_count===n,'count '+n);
+    const denied=s.triggerSkip(M3_EV,'ADM01',true,ATT);
+    ok(!denied.ok&&/finale_requires_3_bingos/.test(denied.error),'skip must be rejected with '+n+' bingos');
+  }
+  F.setMockBingos(s,M3_EV,false,0);
+  F.setMockBingos(s,M3_EV,true,3);
+  ok(s.controlStatus(M3_EV,false)[0].bingo_count===0,'test bingos must not count for live');
+  const liveDenied=s.triggerSkip(M3_EV,'ADM01',false,AT);
+  ok(!liveDenied.ok&&/finale_requires_3_bingos/.test(liveDenied.error),'live skip needs live bingos');
   const t1=s.triggerSkip(M3_EV,'ADM01',true,ATT,'dev_x');
   ok(t1.ok&&t1.data.triggered===true&&t1.data.already_triggered===false&&t1.data.skip_to_finale_seq===1&&!!t1.data.skip_to_finale_at,JSON.stringify(t1));
   const ekT=s.controlStatus(M3_EV,true)[0];
@@ -812,6 +825,7 @@ test('M3 event controls: bad admin token rejected, valid test token triggers onc
   const t2=s.triggerSkip(M3_EV,'ADM01',true,ATT,'dev_y');
   ok(t2.ok&&t2.data.already_triggered===true&&t2.data.skip_to_finale_seq===1&&t2.data.skip_to_finale_at===t1.data.skip_to_finale_at&&t2.data.request_id===t1.data.request_id,JSON.stringify(t2));
   ok(s.controlStatus(M3_EV,false)[0].skip_to_finale_at===null,'live control row changed');
+  F.setMockBingos(s,M3_EV,false,3);
   const l1=s.triggerSkip(M3_EV,'ADM01',false,AT);
   ok(l1.ok&&l1.data.already_triggered===false&&l1.data.skip_to_finale_seq===1);
 });
@@ -866,7 +880,7 @@ test('M3 SQL contract: trigger_skip_to_finale returns request_id and dj_helper_e
   const fs=require('fs');
   for(const f of ['../migrations/v4_event_controls.sql','../board.sql']){
     const sql=fs.readFileSync(path.join(__dirname,f),'utf8');
-    ok((sql.match(/'request_id', r\.event_key \|\| ':' \|\| \(case when r\.test then 'test' else 'live' end\)/g)||[]).length===2,f+' trigger returns request_id twice');
+    ok((sql.match(/'request_id', r\.event_key \|\| ':' \|\| \(case when r\.test then 'test' else 'live' end\)/g)||[]).length===(f==='../board.sql'?4:2),f+' trigger returns request_id twice');
     ok(/add constraint dj_helper_events_kind_check[\s\S]*?'command_ack'/.test(sql),f+' kind check adds command_ack');
     const pol=sql.slice(sql.indexOf('create policy dj_helper_events_insert'));
     ok(/'heartbeat','command_ack'/.test(pol),f+' insert policy adds command_ack');
