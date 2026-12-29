@@ -92,7 +92,7 @@ module.exports=async function(report){
     const fallback=harness({},true);
     ok('Start helper copy has a generic default',fallback.ctx.startCopy('start_hint')==='Reveals every card at once. Confirm required.'&&fallback.ctx.startCopy('started_at_hint').includes('{time}'));
     const adm=harness({},true);adm.ctx.applyStartStatus({start_gate_enabled:true,game_started:false});
-    ok('admin sees its grid but cannot mark before start',!adm.ctx.waitingPanelShown()&&adm.ctx.marksBlockedByStart());
+    ok('admin card shows the waiting panel and cannot mark before start',adm.ctx.waitingPanelShown()&&adm.ctx.marksBlockedByStart());
   }catch(e){ok('starting gun unit completed',false,e&&e.stack||String(e))}
 };
 

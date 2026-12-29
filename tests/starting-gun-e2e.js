@@ -129,7 +129,7 @@ module.exports=async function startingGunE2E({b,ok,BASE,createBoardMock}){
   ap.on('dialog',d=>{dialogs.push(d.message());d.accept()});
   await ap.goto(admin.test);await wait(1200);await dismiss(ap);
   let ast=await state(ap);
-  await check('admin card sees its own grid before the start',()=>{assert(!ast.waiting&&ast.gridVisible&&ast.labels.length>=24,JSON.stringify({w:ast.waiting,v:ast.gridVisible,n:ast.labels.length}))});
+  await check('admin card shows the waiting panel and hides its grid before the start',()=>{assert(ast.waiting&&!ast.gridVisible&&ast.labels.length>=24,JSON.stringify({w:ast.waiting,v:ast.gridVisible,n:ast.labels.length}))});
   await check('admin card shows Start the Game next to Skip to Finale while gated and not started',()=>{
     assert(ast.startBtn&&!ast.startBtn.hidden,JSON.stringify(ast.startBtn));assert(/Start the Game/.test(ast.startBtn.text));assert(!ast.finaleHidden);
   });
