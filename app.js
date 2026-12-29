@@ -445,7 +445,7 @@ function applyPackChrome(){
     var fl=$('#gFree');if(fl&&fl.parentElement){var lbl=fl.parentElement;lbl.childNodes.forEach(function(n){if(n.nodeType===3&&n.textContent.trim())n.textContent=' '+pc('free_label')})}
     var ih=document.querySelectorAll('#gen .panel h3');ih.forEach(function(h){if(/^2\./.test(h.textContent))h.textContent=pc('items_heading')});
     var gb=$('#gGen');if(gb)gb.textContent=pc('generate_label');
-    var fh=$('#adminSec .backhint');if(fh&&pc('finale_hint'))fh.textContent=pc('finale_hint');
+    var fh=$('#finaleHint span');if(fh&&pc('finale_hint'))fh.textContent=pc('finale_hint');
     document.body.classList.toggle('pack-no-snow',!!(PACK.effects&&PACK.effects.snow===false));
     document.body.setAttribute('data-pack',PACK.pack_id);
   }catch(e){}
@@ -617,7 +617,7 @@ function wipeAllPrompt(){
 
 
 // =============== Starting gun (v0.2) ===============
-var START_COPY_DEFAULTS={waiting_title:'🏁 Waiting for the starting gun…',waiting_body:'Your card is ready. The squares appear for every team when the host starts the game.',start_button:'🚦 Start the Game',start_done:'✅ Game started'};
+var START_COPY_DEFAULTS={waiting_title:'🏁 Waiting for the starting gun…',waiting_body:'Your card is ready. The squares appear for every team when the host starts the game.',start_button:'🚦 Start the Game',start_done:'Game started ✓',start_hint:'Reveals every card at once. Confirm required.',started_at_hint:'Started at {time}'};
 function startCopy(k){var v='';try{v=pc(k)}catch(e){}return v||START_COPY_DEFAULTS[k]||''}
 function startGateWanted(){var el=$('#gStartGate');return !el||!!el.checked}
 /* Per card+mode memory of the last known start state, so a reload keeps a waiting card hidden
@@ -739,13 +739,19 @@ function renderStartButton(){
   var gated=admin&&startGun.known&&startGun.gated;
   if(admin&&!startGun.known){var m=lsGet(startStoreKey(),null);gated=!!(m&&m.gated)}
   b.classList.toggle('hidden',!gated);
+  var group=$('#startGameGroup');if(group)group.classList.toggle('hidden',!gated);
   if(!gated)return;
   var started=startGun.known?startGun.started:!!(lsGet(startStoreKey(),null)||{}).started;
   b.disabled=started||startBusy;
   b.classList.toggle('done',started);
   var at=startGun.at||(lsGet(startStoreKey(),null)||{}).at;
-  var txt=started?(startCopy('start_done')+(at?' '+fmtHM(at):'')):startCopy('start_button');
+  var txt=started?startCopy('start_done'):startCopy('start_button');
   if(b.textContent!==txt)b.textContent=txt;
+  var hint=$('#startGameHint span');
+  if(hint){
+   var h=started&&at&&fmtHM(at)?startCopy('started_at_hint').split('{time}').join(fmtHM(at)):startCopy('start_hint');
+   if(hint.textContent!==h)hint.textContent=h;
+  }
 }
 function fmtHM(iso){var d=new Date(iso);if(isNaN(d.getTime()))return '';return (d.getHours()<10?'0':'')+d.getHours()+':'+(d.getMinutes()<10?'0':'')+d.getMinutes()}
 function startGamePrompt(){

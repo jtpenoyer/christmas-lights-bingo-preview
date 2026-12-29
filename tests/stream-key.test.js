@@ -240,7 +240,8 @@ test('admin card back contains no key controls and keeps Skip to Finale',()=>{
  const html=fs.readFileSync(path.join(root,'index.src.html'),'utf8');
  const admin=html.slice(html.indexOf('<section class="backsec adminsec'),html.indexOf('</section>',html.indexOf('<section class="backsec adminsec')));
  assert(admin.includes('id="btnFinale"'));assert(admin.includes('Skip to Finale'));
- assert(!/Reveal|Copy stream URL|Rotate|stream key|listening key/i.test(admin));
+ // Ignore only the requested Start helper text; all other Reveal controls still fail.
+ assert(!/Reveal|Copy stream URL|Rotate|stream key|listening key/i.test(admin.replace('<span>Reveals every card at once. Confirm required.</span>','<span></span>')));
  for(const id of ['adminStreamKey','adminStreamKeyValue','btnStreamReveal','btnStreamCopy','btnStreamRotate'])assert(!html.includes('id="'+id+'"'));
  assert(!app.includes('postRotateStreamKey'));
  const g=generatorRuntime();

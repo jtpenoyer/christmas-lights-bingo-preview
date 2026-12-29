@@ -495,5 +495,14 @@ body.pack-no-snow .snow{display:none!important}
 #board.gun-reveal .grid{animation:gunReveal .7s ease-out both}
 @keyframes gunReveal{from{opacity:0;transform:scale(.94)}to{opacity:1;transform:none}}
 @media (prefers-reduced-motion:reduce){#board.gun-reveal .grid{animation:none}}
-.startbtn{background:#1f7a34;color:#fff}
-.startbtn.done{opacity:.85}
+
+/* Admin controls on the card back: full-width stacked buttons with helper lines. */
+#adminSec{display:flex;flex-direction:column;gap:12px}
+#adminSec h3{margin:0}
+#adminSec .admingroup{display:flex;flex-direction:column;align-items:stretch;gap:6px;min-width:0;width:100%;margin:0}
+#adminSec .admingroup .btn{display:block;box-sizing:border-box;width:100%;max-width:100%;min-width:0;margin:0;text-align:center}
+#adminSec .startbtn{background:#1f7a34;color:#fff;border:2px solid #fff}
+#adminSec .adminhint{display:block;width:100%;margin:0;padding:0;text-align:left;color:#5b5566;opacity:1;font-size:12px;font-weight:500;line-height:1.3;white-space:nowrap;overflow:visible}
+#adminSec .adminhint span{display:inline-block;max-width:100%;white-space:nowrap}
+#adminSec .adminhint#finaleHint,#adminSec .adminhint#finaleHint span{white-space:normal;display:block}
+#adminSec .btn.startbtn.done{background:#dddbe2;color:#5f5a68;border:2px solid #c8c4d0;box-shadow:none;opacity:1;cursor:default;transform:none}

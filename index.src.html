@@ -152,9 +152,14 @@
        </section>
        <section class="backsec adminsec hidden" id="adminSec">
         <h3>🛡️ Admin</h3>
-        <button class="btn startbtn hidden" id="btnStartGame" type="button">🚦 Start the Game</button>
-        <button class="btn finalebtn" id="btnFinale" type="button">⏭️ Skip to Finale</button>
-        <div class="hint backhint">Admin card only. Skipping cues DJ Santa’s finale right away, after two confirmations.</div>
+        <div class="admingroup hidden" id="startGameGroup">
+         <button class="btn startbtn hidden" id="btnStartGame" type="button">🚦 Start the Game</button>
+         <div class="hint backhint adminhint" id="startGameHint"><span>Reveals every card at once. Confirm required.</span></div>
+        </div>
+        <div class="admingroup" id="finaleGroup">
+         <button class="btn finalebtn" id="btnFinale" type="button">⏭️ Skip to Finale</button>
+         <div class="hint backhint adminhint" id="finaleHint"><span>Admin card only. Skipping cues DJ Santa’s finale right away, after two confirmations.</span></div>
+        </div>
        </section>
        <section class="backsec" id="backLbSec">
         <h3>📊 Live Leaderboard</h3>
