@@ -164,6 +164,148 @@ test('mock non-holiday pack registers and resolves copy without Christmas string
   assert.deepEqual(CP.searchAddonPacks('80525',{packId:'road-trip-bingo'}),[]);
 });
 
+
+const NP_BASE='https://jtpenoyer.github.io/christmas-lights-bingo-preview/index.html?stream=x#c=y';
+const np=(kind,title=null,artist=null)=>({now_playing_title:title,now_playing_artist:artist,now_playing_kind:kind,now_playing_updated_at:'2026-12-28T00:00:00Z'});
+
+test('now playing: song metadata separates title and artist and uses absolute hosted PNG',()=>{
+ const p=CP.getCardPack('christmas-lights-bingo');
+ const m=CP.formatNowPlayingMetadata(np('song','Jingle Bell Rock','Bobby Helms'),p,NP_BASE);
+ assert.equal(m.title,'Bingo Radio: Jingle Bell Rock');
+ assert.equal(m.artist,'Bobby Helms');
+ assert(!m.title.includes('Bobby Helms'));
+ assert.equal(m.album,'Christmas Lights Bingo Radio');
+ assert.deepEqual(m.artwork,[{src:'https://jtpenoyer.github.io/christmas-lights-bingo-preview/radio-artwork-512.png',sizes:'512x512',type:'image/png'}]);
+ assert(!m.artwork[0].src.startsWith('data:'));
+ assert.equal(CP.formatNowPlayingMetadata(np('song','Jingle Bell Rock',null),p,NP_BASE).artist,'DJ Santa Live');
+});
+
+test('now playing: DJ spots show the persona with no fallback artist',()=>{
+ const p=CP.getCardPack('christmas-lights-bingo');
+ for(const [name,artist] of [['Santa',''],['Elf King',null]]){
+   const m=CP.formatNowPlayingMetadata(np('spot',name,artist),p,NP_BASE);
+   assert.equal(m.title,'Bingo Radio: '+name);
+   assert.equal(m.artist,'');
+ }
+ const guest=CP.formatNowPlayingMetadata(np('spot','Santa','Guest DJ'),p,NP_BASE);
+ assert.equal(guest.artist,'Guest DJ');
+ for(const empty of ['',null]){
+   const m=CP.formatNowPlayingMetadata(np('spot',empty,null),p,NP_BASE);
+   assert.equal(m.title,'Bingo Radio: Live');
+   assert.equal(m.artist,'');
+ }
+});
+
+test('now playing: idle and missing data use idle metadata',()=>{
+ const p=CP.getCardPack('christmas-lights-bingo');
+ for(const data of [np('idle','Old song','Old artist'),np(null),null,undefined,{},np('song','','')]){
+   const m=CP.formatNowPlayingMetadata(data,p,NP_BASE);
+   assert.equal(m.title,'Bingo Radio: Live');
+   assert.equal(m.artist,'DJ Santa Live');
+   assert.equal(m.album,'Christmas Lights Bingo Radio');
+   assert.equal(m.artwork[0].type,'image/png');
+ }
+});
+
+test('now playing: custom non-holiday packs and generic defaults control all copy',()=>{
+ const custom=Object.assign({},ROAD,{copy:Object.assign({},ROAD.copy,{
+   radioPrefix:'Road FM',radioStationName:'Road Trip Radio Station',radioIdleArtist:'Road Host Live',
+   radioSpotTitle:'Road Update',radioSpotArtist:'',radioArtwork:'road-radio.png'
+ })});
+ const song=CP.formatNowPlayingMetadata(np('song','Highway Tune','The Drivers'),custom,NP_BASE);
+ assert.equal(song.title,'Road FM: Highway Tune');
+ assert.equal(song.artist,'The Drivers');
+ assert.equal(song.album,'Road Trip Radio Station');
+ assert.equal(song.artwork[0].src,'https://jtpenoyer.github.io/christmas-lights-bingo-preview/road-radio.png');
+ assert.equal(CP.formatNowPlayingMetadata(np('spot'),custom,NP_BASE).title,'Road FM: Road Update');
+ assert.equal(CP.formatNowPlayingMetadata(null,custom,NP_BASE).artist,'Road Host Live');
+ const defaults=CP.formatNowPlayingMetadata(null,ROAD,'https://example.com/index.html');
+ assert(!/christmas|santa|elf king/i.test(JSON.stringify(defaults)));
+});
+
+test('now playing: media metadata is constructed only when visible metadata changes',()=>{
+ let count=0;
+ class FakeMetadata{constructor(o){count++;Object.assign(this,o)}}
+ const navigator={mediaSession:{metadata:null}};
+ const update=CP.createMediaMetadataUpdater({navigator,MediaMetadata:FakeMetadata});
+ const p=CP.getCardPack('christmas-lights-bingo');
+ const first=np('song','Jingle Bell Rock','Bobby Helms');
+ assert.equal(update(first,p,NP_BASE),true);
+ assert.equal(update(Object.assign({},first,{now_playing_updated_at:'2026-12-28T00:01:00Z'}),p,NP_BASE),false);
+ assert.equal(count,1);
+ assert.equal(update(np('song','Rockin Around','Brenda Lee'),p,NP_BASE),true);
+ assert.equal(count,2);
+ const changed=Object.assign({},p,{copy:Object.assign({},p.copy,{radioArtwork:'other.png'})});
+ assert.equal(update(np('song','Rockin Around','Brenda Lee'),changed,NP_BASE),true);
+ assert.equal(count,3);
+ assert.equal(CP.createMediaMetadataUpdater({navigator:{}})(null,p,NP_BASE),false);
+});
+
+test('now playing: hosted artwork is an exact 512 by 512 PNG',()=>{
+ const b=fs.readFileSync(path.join(root,'radio-artwork-512.png'));
+ assert.equal(b.subarray(0,8).toString('hex'),'89504e470d0a1a0a');
+ assert.equal(b.readUInt32BE(16),512);
+ assert.equal(b.readUInt32BE(20),512);
+});
+
+test('now playing: shared fetches throttle, deduplicate, preserve data on errors, and ignore previous events',async()=>{
+ const requests=[];
+ let now=100000;
+ const pending=[];
+ const fakeFetch=(url,opts)=>{
+   requests.push({url,opts});
+   return new Promise(resolve=>pending.push(resolve));
+ };
+ const env={
+   BOARD_CONFIG:{provider:'mock',mockUrl:'http://mock.local',supabaseAnonKey:'local'},
+   fetch:fakeFetch,Date:class extends Date{static now(){return now}},
+   console,setTimeout,clearTimeout,setInterval,clearInterval,
+   localStorage:{getItem(){return null},setItem(){},removeItem(){}},
+   navigator:{onLine:true},URLSearchParams,URL,module:{exports:{}},
+   location:{search:'',hash:'',pathname:'/',origin:'http://localhost'}
+ };
+ env.window=env;env.globalThis=env;
+ vm.createContext(env);
+ vm.runInContext(fs.readFileSync(path.join(root,'board.js'),'utf8'),env);
+ const B=env.module.exports;
+ let context={event:'Metadata Unit Event',test:true};
+ const seen=[];
+ const t=B.createNowPlayingTracker({getContext:()=>context,onData:d=>seen.push(d)});
+ const respond=(i,data,ok=true)=>pending[i]({ok,status:ok?200:503,json:async()=>data?[data]:[]});
+ const a=t.start(),b=t.refresh(true);
+ assert.equal(requests.length,1);
+ const q=new URL(requests[0].url).searchParams;
+ assert.equal(q.get('event_key'),'eq.'+B.eventKey(context.event));
+ assert.equal(q.get('test'),'eq.true');
+ assert.equal(q.get('select'),'now_playing_title,now_playing_artist,now_playing_kind,now_playing_updated_at');
+ assert.equal(q.get('limit'),'1');
+ respond(0,np('song','Jingle Bell Rock','Bobby Helms'));
+ await Promise.all([a,b]);
+ now+=13999;await t.refresh(false);assert.equal(requests.length,1);
+ now+=1;
+ const c=t.refresh(false);assert.equal(requests.length,2);
+ respond(1,null,false);await c;
+ assert.equal(t.current().now_playing_title,'Jingle Bell Rock');
+ await t.refresh(false);assert.equal(requests.length,2);
+
+ const admin=B.fetchEventControlStatus(context.event,true);
+ assert(new URL(requests[2].url).searchParams.get('select').includes('now_playing_title'));
+ const joined=t.refresh(true);assert.equal(requests.length,3);
+ respond(2,Object.assign({event:context.event},np('spot','Santa','')));
+ await Promise.all([admin,joined]);
+ assert.equal(t.current().now_playing_title,'Santa');
+
+ const old=t.refresh(true);
+ context={event:'Another Metadata Event',test:false};
+ t.sync();
+ const fresh=t.refresh(false);
+ respond(4,np('spot','Elf King',null));await fresh;
+ respond(3,np('song','Stale','Stale'));await old;
+ assert.equal(t.current().now_playing_title,'Elf King');
+ assert.equal(new URL(requests[4].url).searchParams.get('test'),'eq.false');
+ t.dispose();
+});
+
 async function browserChecks(report){
   let chromium;
   try{({chromium}=require('playwright'))}catch(e){report('pack browser: playwright available',false,String(e));return}

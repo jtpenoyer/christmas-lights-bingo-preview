@@ -122,7 +122,53 @@ function resolveEventConfig(input,env){
 }
 function activePackId(env){return resolveEventConfig({},env).pack_id}
 
+
+var RADIO_COPY_DEFAULTS={
+ radioPrefix:'Bingo Radio',
+ radioStationName:'Bingo Radio',
+ radioIdleArtist:'Live DJ',
+ radioSpotTitle:'Live',
+ radioSpotArtist:'',
+ radioArtwork:'radio-artwork-512.png'
+};
+function radioText(v){return v==null?'':String(v).trim()}
+function formatNowPlayingMetadata(nowPlaying,pack,baseHref){
+ var p=typeof pack==='string'?getCardPack(pack):pack;
+ var copy=p&&p.copy?p.copy:(p||{});
+ function c(k){
+   if(k==='radioSpotArtist'&&copy[k]==='')return '';
+   return radioText(copy[k])||RADIO_COPY_DEFAULTS[k];
+ }
+ var n=nowPlaying||{},kind=n.now_playing_kind,t=radioText(n.now_playing_title),a=radioText(n.now_playing_artist);
+ var prefix=c('radioPrefix'),title=prefix+': Live',artist=c('radioIdleArtist');
+ if(kind==='song'&&t){title=prefix+': '+t;artist=a||c('radioIdleArtist')}
+ else if(kind==='spot'){title=prefix+': '+(t||c('radioSpotTitle'));artist=a||c('radioSpotArtist')}
+ var base=baseHref||(typeof window!=='undefined'&&window.location?window.location.href:(root.location&&root.location.href))||'http://localhost/';
+ var artwork=c('radioArtwork');
+ if(/^data:/i.test(artwork))artwork=RADIO_COPY_DEFAULTS.radioArtwork;
+ var src=new URL(artwork,base).href;
+ return {title:title,artist:artist,album:c('radioStationName'),artwork:[{src:src,sizes:'512x512',type:'image/png'}]};
+}
+function createMediaMetadataUpdater(env){
+ var lastKey=null;
+ return function update(nowPlaying,pack,baseHref){
+   env=env||{};
+   var nav=env.navigator||(typeof navigator!=='undefined'?navigator:null);
+   var MM=env.MediaMetadata||(typeof MediaMetadata!=='undefined'?MediaMetadata:null);
+   if(!nav||!nav.mediaSession||!MM)return false;
+   try{
+     var m=formatNowPlayingMetadata(nowPlaying,pack,baseHref);
+     var key=JSON.stringify([m.title,m.artist,m.album,m.artwork[0].src]);
+     if(key===lastKey)return false;
+     nav.mediaSession.metadata=new MM(m);
+     lastKey=key;
+     return true;
+   }catch(e){return false}
+ };
+}
+
 var api={DEFAULT_PACK:DEFAULT_PACK,DEFAULT_MAX_CARDS:DEFAULT_MAX_CARDS,RADIO_LS_KEY:RADIO_LS_KEY,
+  formatNowPlayingMetadata:formatNowPlayingMetadata,createMediaMetadataUpdater:createMediaMetadataUpdater,RADIO_COPY_DEFAULTS:RADIO_COPY_DEFAULTS,
   registerCardPack:registerCardPack,registerAddonPack:registerAddonPack,getCardPack:getCardPack,listCardPacks:listCardPacks,
   getAddonPack:getAddonPack,listAddonPacks:listAddonPacks,resolvePackCopy:resolvePackCopy,searchAddonPacks:searchAddonPacks,
   resolveItemPool:resolveItemPool,isWordItemIn:isWordItemIn,wordCountInPool:wordCountInPool,
