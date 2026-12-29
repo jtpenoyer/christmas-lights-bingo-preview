@@ -67,7 +67,7 @@ module.exports=async function nowPlayingE2E({b,ok,BASE,createBoardMock}){
     return {key:B.eventKey(ev),frag:bingo.cardFrag({id:'META1',event:ev,team:'Metadata Team',goal:'blackout',
       theme:'sweater',free:true,items:bingo.DEFAULT_ITEMS.slice(0,24),ct:Date.now(),q:0,wt:wtTest},wtTest)};
   },ev);
-  const url=BASE+'?syncMs=60000&stream='+encodeURIComponent('http://localhost:8765/__metadata_radio.wav')+'#'+seed.frag+'&qtest=1';
+  const url=BASE+'?syncMs=60000&stream='+encodeURIComponent('http://localhost:8765/__metadata_radio.wav')+'#'+seed.frag+'&qtest=1&sk=0123456789abcdef0123456789abcdef';
   await p.goto(url);
   await p.waitForSelector('#card.on');
   await p.evaluate(()=>document.querySelectorAll('.modal').forEach(m=>m.remove()));

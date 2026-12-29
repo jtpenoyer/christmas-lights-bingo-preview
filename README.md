@@ -58,6 +58,20 @@ The organizer password is required only for event and card setup (registering ca
   - Infinite animations use opacity changes instead of repainting shadows or filters.
   - After a flip finishes, the inactive face is hidden and is restored just before the next flip.
 
+## Radio listening keys
+
+Each time the generator creates or regenerates an event, it creates a random 32-character lowercase hex listening key (16 bytes) and registers only its SHA-256 hash with `register_stream_key`, using the organizer password. Live cards and test-mode cards receive separate keys. Keys travel with card links as `#...&sk=<key>`, outside the signed card payload, so existing signed links remain valid. The runtime reads the key through `event_config.stream_key`.
+
+The inline player requests the stream with `?key=<key>` (or `&key=<key>` when the stream URL already has a query). The standalone `radio.html` accepts `?key=`, `#key=`, `?sk=`, and `#sk=`. Cards without a key never request the stream and show a gray **Radio Unavailable** state.
+
+Keys expire six hours after the optional **Event lock time for radio** in the generator. If that field is blank, they expire six hours after the cards are generated. Expiry cannot be more than 14 days away.
+
+The admin card's back face shows the key masked, with **Reveal**, **Copy stream URL**, and **Rotate key**. Give the launcher the copied URL. Rotation preserves the original expiry and invalidates the old key for new connections. Other players must receive re-shared links, and the host must update the radio launcher. Only the admin card's stored key is updated automatically; if the same browser also holds the generated cards, its saved links are updated too.
+
+**Detecting a rejected key:** the player calls `audio.play()` synchronously during the tap for iOS, and in parallel sends a CORS `HEAD` request to the same keyed stream URL. It repeats this check when playback fails or reconnects. HTTP 401 or 403 stops playback and shows **Radio Unavailable** without reconnecting. A 5xx response, a network failure, or a timeout keeps the existing reconnect behavior. If the browser cannot read the probe response (for example, a 403 without CORS headers) or the server does not support HEAD, the player asks `validate_stream_key` whether the key is invalid. Stream servers should include CORS headers on 401 and 403 responses.
+
+The backend migration is `migrations/v6_stream_keys.sql`. `public.event_stream_keys` is private. The launcher can read `public.event_stream_key_status`, which exposes only event identifiers, key hashes, and expiry/revocation status.
+
 ## Backend
 
 Live sync and leaderboards use Supabase. `board.sql` contains the backend schema, and `migrations/` contains the bidirectional sync and event control migrations. Public client configuration is in `board-config.js`; clearing it switches the app to a local demo mode. Only the public anon/publishable key belongs in the app. Never commit a `service_role` key or the organizer password.
@@ -70,6 +84,7 @@ From the repository root:
 node build.js                 # rebuilds index.html and leaderboard.html
 node tests/board.test.js      # sync, leaderboard, admin, and battery unit tests
 node tests/packs.test.js      # Card Packs, add-on search, and event_config unit tests
+node tests/stream-key.test.js # radio listening key unit tests
 
 cd tests && npm i && npx playwright install chromium && cd ..
 python3 -m http.server 8765   # in a separate terminal, from the repository root

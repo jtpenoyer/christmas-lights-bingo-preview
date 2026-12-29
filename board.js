@@ -969,6 +969,69 @@ function postSkipToFinale(event,cardId,test,adminToken,deviceId){
   catch(e){return Promise.resolve({ok:false,status:0,error:String(e&&e.message||e)})}
 }
 
+/* ---- Per-event radio listening keys (demo and mock stores keep hashes only) ---- */
+var DEMO_STREAM_KEYS='xlb:board:demo:streamkeys';
+function localStreamKeyId(event,test){return eventKey(eventName(event))+':'+(test?'test':'live')}
+function localRegisterStreamKey(body,store){
+ var all=store||lsGet(DEMO_STREAM_KEYS,{})||{},ev=eventName(body.p_event),test=!!body.p_test;
+ var exp=body.p_expires_at?+new Date(body.p_expires_at):NaN;
+ if(!isFinite(exp)||exp>Date.now()+14*86400000)return {ok:false,status:400,error:'bad expires_at'};
+ if(!/^[0-9a-f]{64}$/.test(String(body.p_key_hash||'')))return {ok:false,status:400,error:'bad key hash'};
+ function put(t,h){all[localStreamKeyId(ev,t)]={event:ev,eventKey:eventKey(ev),test:t,keyHash:h,expiresAt:new Date(exp).toISOString(),revokedAt:null}}
+ put(test,body.p_key_hash);
+ if(body.p_test_key_hash)put(true,body.p_test_key_hash);
+ if(!store)lsSet(DEMO_STREAM_KEYS,all);
+ return {ok:true,status:200,data:{ok:true,event_key:eventKey(ev),test:test,expires_at:new Date(exp).toISOString()}};
+}
+function postRegisterStreamKey(event,key,expiresAt,pw,opts){
+ opts=opts||{};
+ var c=config(),p=activeProvider();
+ var body={p_event:eventName(event),p_test:!!opts.test,p_key_hash:sha256HexLocal(key),p_expires_at:expiresAt||null,p_pw:pw};
+ if(opts.testKey)body.p_test_key_hash=sha256HexLocal(opts.testKey);
+ if(p==='supabase')return httpRpc(c.supabaseUrl,c.supabaseAnonKey,'register_stream_key',body);
+ if(p==='mock')return httpRpc(c.mockUrl,c.supabaseAnonKey||'local','register_stream_key',body);
+ try{return Promise.resolve(localRegisterStreamKey(body))}catch(e){return Promise.resolve({ok:false,status:0,error:String(e&&e.message||e)})}
+}
+function localRotateStreamKey(body,store,rows){
+ var all=store||lsGet(DEMO_STREAM_KEYS,{})||{},ev=eventName(body.p_event),test=!!body.p_test;
+ if(!rows)rows=demoControls(lsGet(DEMO_KEY,{}));
+ var cs=controlsOf(rows),tok=String(body.p_admin_token||'').toLowerCase(),authorized=false;
+ for(var i=0;i<cs.length;i++){var c=cs[i];if(c.eventKey===eventKey(ev)&&!!c.test===test&&c.adminCardId===String(body.p_card_id)&&/^[0-9a-f]{32}$/.test(tok)&&c.adminTokenHash===sha256HexLocal(tok))authorized=true}
+ if(!authorized)return {ok:false,status:403,error:'not authorized'};
+ var id=localStreamKeyId(ev,test),old=all[id],a=new Uint8Array(16),key='';
+ var cr=(typeof crypto!=='undefined')?crypto:require('crypto').webcrypto;
+ cr.getRandomValues(a);
+ for(var j=0;j<a.length;j++)key+=(a[j]<16?'0':'')+a[j].toString(16);
+ var exp=old?old.expiresAt:new Date(Date.now()+6*3600000).toISOString();
+ all[id]={event:ev,eventKey:eventKey(ev),test:test,keyHash:sha256HexLocal(key),expiresAt:exp,revokedAt:null};
+ if(!store)lsSet(DEMO_STREAM_KEYS,all);
+ return {ok:true,status:200,data:{key:key,expires_at:exp}};
+}
+function postRotateStreamKey(event,cardId,test,adminToken){
+ var c=config(),p=activeProvider();
+ var body={p_event:eventName(event),p_card_id:String(cardId||''),p_test:!!test,p_admin_token:String(adminToken||'').toLowerCase()};
+ if(p==='supabase')return httpRpc(c.supabaseUrl,c.supabaseAnonKey,'rotate_stream_key',body);
+ if(p==='mock')return httpRpc(c.mockUrl,c.supabaseAnonKey||'local','rotate_stream_key',body);
+ try{return Promise.resolve(localRotateStreamKey(body))}catch(e){return Promise.resolve({ok:false,status:0,error:String(e&&e.message||e)})}
+}
+function localValidateStreamKey(key,store){
+ var all=store||lsGet(DEMO_STREAM_KEYS,{})||{};
+ if(typeof key!=='string'||key.length!==32||!/^[0-9a-f]{32}$/.test(key))return {valid:false,event_key:null,test:null,expires_at:null,reason:'malformed'};
+ var h=sha256HexLocal(key),ids=Object.keys(all);
+ for(var i=0;i<ids.length;i++){var r=all[ids[i]];if(r.keyHash===h){
+   var reason=r.revokedAt?'revoked':(+new Date(r.expiresAt)<=Date.now()?'expired':'ok');
+   return {valid:reason==='ok',event_key:r.eventKey,test:r.test,expires_at:r.expiresAt,reason:reason};
+ }}
+ return {valid:false,event_key:null,test:null,expires_at:null,reason:'unknown'};
+}
+function postValidateStreamKey(key){
+ var c=config(),p=activeProvider();
+ if(p==='supabase')return httpRpc(c.supabaseUrl,c.supabaseAnonKey,'validate_stream_key',{p_key:key});
+ if(p==='mock')return httpRpc(c.mockUrl,c.supabaseAnonKey||'local','validate_stream_key',{p_key:key});
+ /* Demo storage is local to this browser and is not authoritative for the radio server. */
+ return Promise.resolve({ok:false,status:0});
+}
+
 /* ---- Radio now-playing: shares the existing event status reads and visible polls ---- */
 var NOW_PLAYING_TIMEUPDATE_MS=14000;
 var NOW_PLAYING_FIELDS='now_playing_title,now_playing_artist,now_playing_kind,now_playing_updated_at';
@@ -1539,6 +1602,8 @@ var api={
   onSyncHealth:onSyncHealth,
   getSyncHealth:getSyncHealth,
   postSkipToFinale:postSkipToFinale,
+  postRegisterStreamKey:postRegisterStreamKey,postRotateStreamKey:postRotateStreamKey,postValidateStreamKey:postValidateStreamKey,
+  localStreamKeys:{register:localRegisterStreamKey,rotate:localRotateStreamKey,validate:localValidateStreamKey},
   fetchEventControlStatus:fetchEventControlStatus,
   fetchNowPlaying:fetchNowPlaying,fetchNowPlayingByKey:requestNowPlaying,
   createNowPlayingTracker:createNowPlayingTracker,onVisiblePoll:onVisiblePoll,
