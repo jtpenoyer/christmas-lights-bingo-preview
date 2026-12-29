@@ -72,7 +72,7 @@ function createBoardMock(opts){
           }
           if(name==='trigger_skip_to_finale'){
             const r=store.triggerSkip(body.p_event||'',body.p_card_id||'',!!body.p_test,body.p_admin_token||'',body.p_device_id||null);
-            if(!r.ok)return send(r.status||401,{message:r.error||'not authorized',code:'42501'});
+            if(!r.ok)return send(r.status||401,{message:r.error||'not authorized',code:r.code||'42501'});
             return send(200,r.data);
           }
           if(name==='trigger_game_start'){
@@ -121,7 +121,7 @@ function createBoardMock(opts){
       const rows=store.controlStatus(event,test);
       const blob=JSON.stringify(rows);
       const cols=Object.keys(rows[0]||{}).sort().join(',');
-      if(rows.length&&cols!=='event,event_key,game_started,game_started_at,request_id,skip_to_finale,skip_to_finale_at,skip_to_finale_seq,start_gate_enabled,start_request_id,start_seq,test,triggered_at,updated_at')return send(500,{message:'unexpected status columns '+cols});
+      if(rows.length&&cols!=='bingo_count,event,event_key,game_started,game_started_at,request_id,skip_finale_ack,skip_to_finale,skip_to_finale_at,skip_to_finale_seq,start_gate_enabled,start_request_id,start_seq,test,triggered_at,updated_at')return send(500,{message:'unexpected status columns '+cols});
       let ekey=null;url.searchParams.forEach((v,k)=>{if(k==='event_key')ekey=String(v).replace(/^eq\./,'')});
       const out=ekey?store.controls().filter(c=>c.eventKey===ekey&&(test==null||!!c.test===test)).map(c=>store.controlStatus(null,null).find(x=>x.event_key===c.eventKey&&x.test===!!c.test)).filter(Boolean):rows;
       if(/admin_token_hash|admin_card_id|triggered_by/.test(blob))return send(500,{message:'private field leaked'});

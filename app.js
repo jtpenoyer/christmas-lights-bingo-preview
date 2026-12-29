@@ -445,7 +445,7 @@ function applyPackChrome(){
     var fl=$('#gFree');if(fl&&fl.parentElement){var lbl=fl.parentElement;lbl.childNodes.forEach(function(n){if(n.nodeType===3&&n.textContent.trim())n.textContent=' '+pc('free_label')})}
     var ih=document.querySelectorAll('#gen .panel h3');ih.forEach(function(h){if(/^2\./.test(h.textContent))h.textContent=pc('items_heading')});
     var gb=$('#gGen');if(gb)gb.textContent=pc('generate_label');
-    var fh=$('#finaleHint span');if(fh&&pc('finale_hint'))fh.textContent=pc('finale_hint');
+    var fh=$('#finaleHint span');if(fh){if(adminCardEligible())renderFinaleButton();else fh.textContent=finaleCopy('finale_locked_hint')}
     document.body.classList.toggle('pack-no-snow',!!(PACK.effects&&PACK.effects.snow===false));
     document.body.setAttribute('data-pack',PACK.pack_id);
   }catch(e){}
@@ -773,6 +773,7 @@ function hookStartPoll(){
     Promise.resolve(e.promise).then(function(r){
       if(C!==card||!r||!r.ok)return;
       applyStartStatus(r.data||null);
+      if(qTestMode()===!!e.test)applyFinaleStatus(r.data);
     }).catch(function(){});
   });
 }
@@ -848,6 +849,7 @@ async function doGameStart(){
     if(startBtnState.card!==C)seedStartButton();
     startBtnState.gated=true;startBtnState.started=true;startBtnState.at=startGun.at;
     renderStartingGun(false);
+    ensureFinaleGate();finaleGate.gated=true;finaleGate.started=true;saveFinaleGate();renderFinaleButton();
     if(!marksBlockedByStart())queueBoardReport();
     toast(r.data.already_started?'✅ The game was already started.':'🚦 Game started — cards are live for every team!',3200);
   }else{
@@ -879,56 +881,147 @@ function initSyncHealth(){
 }
 var finaleTriggered=false,finaleBusy=false;
 function adminCardEligible(){return !!C&&adminTokOk(adminTok)&&!verifyMode&&!(tamper&&tamper.length)}
+/* Skip to Finale unlocks after 3 server-recorded bingos for this event and mode.
+   Only confirmed status responses change this state; failed or partial reads keep it. */
+var FINALE_COPY_DEFAULTS={
+ finale_hint:'Jumps the DJ straight to the finale after two confirmations.',
+ finale_locked_hint:'Unlocks after the 3rd bingo (awards).',
+ finale_outside_awards:'Skip to Finale only works during awards.',
+ finale_confirm_1:'This will jump the DJ straight to the finale for everyone listening. Skip to Finale only works during awards.',
+ finale_confirm_2:'Confirm once more: the DJ will skip to the finale. Skip to Finale only works during awards, and this cannot be undone from the card.',
+ finale_success:'✅ Finale request sent. The DJ will skip to the finale during awards.'
+};
+var finaleGate={card:null,test:false,count:0,gated:false,started:false,ack:null};
+function finaleCopy(k){var v='';try{v=pc(k)}catch(e){}return v||FINALE_COPY_DEFAULTS[k]||''}
+function finaleCacheKey(c,test){return 'xlb:finale:'+c.event+(test?':test':':live')}
+function saveFinaleGate(){
+ if(!finaleGate.card)return;
+ lsSet(finaleCacheKey(finaleGate.card,finaleGate.test),{count:finaleGate.count,gated:finaleGate.gated,started:finaleGate.started,ack:finaleGate.ack});
+}
+function ensureFinaleGate(){
+ if(!C)return;
+ var test=qTestMode();
+ if(finaleGate.card===C&&finaleGate.test===test)return;
+ var m=lsGet(finaleCacheKey(C,test),null);
+ var st=readStartCache();
+ finaleGate={card:C,test:test,count:m&&typeof m.count==='number'?m.count:0,
+   gated:m?!!m.gated:(st?!!st.gated:startHintInLink()),
+   started:m?!!m.started:(st?!!st.started:true),
+   ack:m&&m.ack||null};
+}
+function finaleLocked(){
+ if(!C)return true;
+ ensureFinaleGate();
+ return finaleGate.count<3||(finaleGate.gated&&!finaleGate.started)||marksBlockedByStart()||waitingPanelShown();
+}
+function finaleAckRejected(ack){return !!ack&&ack!=='status=accepted'}
+function setFinaleClass(el,name,on){if(el&&el.classList.contains(name)!==!!on)el.classList.toggle(name,!!on)}
 function renderFinaleButton(){
   var b=$('#btnFinale');if(!b)return;
   var show=adminCardEligible();
-  b.classList.toggle('hidden',!show);
-  var asec=$('#adminSec');if(asec)asec.classList.toggle('hidden',!show);
+  setFinaleClass(b,'hidden',!show);
+  setFinaleClass($('#adminSec'),'hidden',!show);
   if(!show)return;
-  b.classList.toggle('done',finaleTriggered);
-  b.disabled=finaleTriggered||finaleBusy;
-  b.textContent=finaleTriggered?'✅ Finale Triggered':'⏭️ Skip to Finale';
+  var locked=!finaleTriggered&&finaleLocked();
+  setFinaleClass(b,'done',finaleTriggered);
+  setFinaleClass(b,'locked',locked);
+  var dis=!!(finaleTriggered||finaleBusy||locked);
+  if(b.disabled!==dis)b.disabled=dis;
+  var txt=finaleTriggered?'✅ Finale Triggered':'⏭️ Skip to Finale';
+  if(b.textContent!==txt)b.textContent=txt;
+  var hint=$('#finaleHint span');
+  if(hint){
+   var h=locked?finaleCopy('finale_locked_hint'):finaleCopy('finale_hint');
+   if(finaleTriggered&&finaleGate.card===C&&finaleAckRejected(finaleGate.ack))h=finaleCopy('finale_outside_awards');
+   if(hint.textContent!==h)hint.textContent=h;
+  }
+}
+function applyFinaleStatus(row){
+ if(!C||!adminCardEligible()||!row||typeof row!=='object')return;
+ if(typeof row.test==='boolean'&&row.test!==qTestMode())return;
+ ensureFinaleGate();
+ var changed=false;
+ var count=row.bingo_count;
+ if(typeof count==='number'&&isFinite(count)&&count>=0&&Math.floor(count)===count&&count!==finaleGate.count){
+   finaleGate.count=count;changed=true;
+ }
+ if(typeof row.start_gate_enabled==='boolean'){
+   var started=gameStartedFromStatus(row);
+   if(finaleGate.gated!==row.start_gate_enabled||finaleGate.started!==started){
+     finaleGate.gated=row.start_gate_enabled;finaleGate.started=started;changed=true;
+   }
+ }
+ if(row.skip_to_finale_at||row.skip_to_finale===true){
+   if(!finaleTriggered){finaleTriggered=true;changed=true}
+ }
+ var notified=false;
+ if(typeof row.skip_finale_ack==='string'&&row.skip_finale_ack&&finaleGate.ack!==row.skip_finale_ack){
+   finaleGate.ack=row.skip_finale_ack;changed=true;
+   if(finaleAckRejected(row.skip_finale_ack))notified=true;
+ }
+ if(changed)saveFinaleGate();
+ renderFinaleButton();
+ if(notified)toast(finaleCopy('finale_outside_awards'),5000);
 }
 function refreshFinaleStatus(){
   if(!adminCardEligible()||typeof BingoBoard==='undefined'||!BingoBoard.fetchEventControlStatus)return Promise.resolve();
-  var card=C;
-  return BingoBoard.fetchEventControlStatus(C.event,qTestMode()).then(function(r){
-    if(C!==card||!r||!r.ok)return;
-    if(r.data&&r.data.skip_to_finale_at){finaleTriggered=true;renderFinaleButton()}
-  }).catch(function(){});
+  var card=C,test=qTestMode();return BingoBoard.fetchEventControlStatus(C.event,test).then(function(r){if(C===card&&qTestMode()===test&&r&&r.ok)applyFinaleStatus(r.data)},function(){});
 }
 function setupFinaleForCard(){
   finaleTriggered=false;finaleBusy=false;
+  finaleGate={card:null,test:false,count:0,gated:false,started:false,ack:null};
+  ensureFinaleGate();
   renderFinaleButton();
   refreshFinaleStatus();
 }
+function finaleBlockedMessage(){
+ return (finaleGate.gated&&!finaleGate.started)||marksBlockedByStart()||waitingPanelShown()
+   ? finaleCopy('finale_outside_awards')
+   : finaleCopy('finale_locked_hint');
+}
 function skipFinalePrompt(){
   if(!adminCardEligible()||finaleTriggered||finaleBusy)return;
-  modal('<div style="font-size:40px">'+esc(pc('finale_emoji'))+'</div><h2>Skip to Finale?</h2><p style="font-weight:700">This will cue '+esc(pc('finale_dj'))+'’s finale right away for everyone listening. Only use it if the game is ending early.</p><div class="row"><button class="btn big" data-act="next" id="btnFinaleNext">Continue</button><button class="btn" data-act="no">Cancel</button></div>',
+  if(finaleLocked()){toast(finaleBlockedMessage(),3600);return}
+  var card=C;
+  modal('<div style="font-size:40px">'+esc(pc('finale_emoji'))+'</div><h2>Skip to Finale?</h2><p style="font-weight:700">'+esc(finaleCopy('finale_confirm_1'))+'</p><div class="row"><button class="btn big" data-act="next" id="btnFinaleNext">Continue</button><button class="btn" data-act="no">Cancel</button></div>',
   function(a,m){
     m.remove();
-    if(a!=='next')return;
-    modal('<div style="font-size:40px">⚠️</div><h2>Are you sure?</h2><p style="font-weight:700">Confirm once more: '+esc(pc('finale_dj'))+'’s finale will be triggered immediately. This cannot be undone from the card.</p><div class="row"><button class="btn big" data-act="yes" id="btnFinaleConfirm">⏭️ Yes, skip to finale</button><button class="btn" data-act="no">Cancel</button></div>',
+    if(a!=='next'||C!==card)return;
+    if(finaleLocked()){toast(finaleBlockedMessage(),3600);return}
+    modal('<div style="font-size:40px">⚠️</div><h2>Are you sure?</h2><p style="font-weight:700">'+esc(finaleCopy('finale_confirm_2'))+'</p><div class="row"><button class="btn big" data-act="yes" id="btnFinaleConfirm">⏭️ Yes, skip to finale</button><button class="btn" data-act="no">Cancel</button></div>',
     async function(a2,m2){
       m2.remove();
-      if(a2!=='yes')return;
+      if(a2!=='yes'||C!==card)return;
       await doSkipToFinale();
     });
   });
 }
 async function doSkipToFinale(){
-  if(!adminCardEligible()||finaleTriggered)return;
+  if(!adminCardEligible()||finaleTriggered||finaleBusy)return;
+  if(finaleLocked()){toast(finaleBlockedMessage(),3600);renderFinaleButton();return}
   if(typeof BingoBoard==='undefined'||!BingoBoard.postSkipToFinale){toast('Finale control is unavailable.');return}
   finaleBusy=true;renderFinaleButton();
-  var r=null;
+  var r=null,card=C;
   try{r=await BingoBoard.postSkipToFinale(C.event,C.id,qTestMode(),adminTok,BingoBoard.getDeviceId?BingoBoard.getDeviceId():null)}catch(e){r=null}
+  if(C!==card)return;
   finaleBusy=false;
+  var ack=r&&r.data&&(r.data.skip_finale_ack||r.data.ack_status);
+  if(typeof ack==='string'&&ack&&ack.indexOf('status=')!==0)ack='status='+ack;
   if(r&&r.ok&&r.data&&r.data.triggered){
-    finaleTriggered=true;renderFinaleButton();
-    toast(r.data.already_triggered?'✅ Finale was already triggered.':'✅ Finale triggered — '+esc(pc('finale_dj'))+' is cued!',3200);
+    finaleTriggered=true;
+    var rejected=typeof ack==='string'&&finaleAckRejected(ack);
+    if(rejected){finaleGate.ack=ack;saveFinaleGate()}
+    renderFinaleButton();
+    toast(rejected?finaleCopy('finale_outside_awards'):(r.data.already_triggered?'✅ Finale was already triggered.':finaleCopy('finale_success')),rejected?5000:3200);
   }else{
     renderFinaleButton();
-    if(r&&(r.status===401||r.status===403))toast('⛔ This admin link is not authorized to skip to the finale.',3600);
+    var err=r&&r.error?String(r.error):'';
+    if(/finale_requires_3_bingos|game_not_started/.test(err)){
+      toast(finaleCopy('finale_outside_awards'),5000);
+      refreshFinaleStatus();
+    }
+    else if(r&&(r.status===401||r.status===403))toast('⛔ This admin link is not authorized to skip to the finale.',3600);
+    else if((r&&r.ok)||(ack&&finaleAckRejected(ack))||/rejected|not_awards|outside_awards|ignored/.test(err))toast(finaleCopy('finale_outside_awards'),5000);
     else toast('⚠️ Could not trigger the finale. Check your connection and try again.',3600);
   }
 }

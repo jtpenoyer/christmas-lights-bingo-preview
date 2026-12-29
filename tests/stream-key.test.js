@@ -229,7 +229,7 @@ function generatorRuntime(unlocked=true){
    p_test_key_hash:crypto.createHash('sha256').update('f'.repeat(32)).digest('hex'),p_expires_at:expires},rows);
  env.renderCards=()=>env.renderGenStreamKey();
  vm.createContext(env);
- const names=['b64e','b64d','encodeCard','decodeCard','cardFrag','baseUrl','cardUrl','adminTokOk','radioLinkExtra','streamKeyLinkExtra','startGateLinkExtra','linkFor','radioNormalizeUrl','radioCardId','cardStreamKey','adminCardEligible','renderFinaleButton'];
+ const names=['b64e','b64d','encodeCard','decodeCard','cardFrag','baseUrl','cardUrl','adminTokOk','radioLinkExtra','streamKeyLinkExtra','startGateLinkExtra','linkFor','radioNormalizeUrl','radioCardId','cardStreamKey','adminCardEligible','renderFinaleButton','setFinaleClass','finaleLocked'];
  const start=app.indexOf('var gskReveal=false'),end=app.indexOf('function initRadio(){');
  vm.runInContext(names.map(extract).join('\n')+'\n'+app.slice(start,end),env);
  return {env,$,calls,rows,B,run:s=>vm.runInContext(s,env)};
@@ -246,6 +246,8 @@ test('admin card back contains no key controls and keeps Skip to Finale',()=>{
  assert(!app.includes('postRotateStreamKey'));
  const g=generatorRuntime();
  Object.assign(g.env,{C:g.env.G.cards[1],adminTok:'c'.repeat(32),verifyMode:false,tamper:[],finaleTriggered:false,finaleBusy:false,location:{hash:''}});
+ g.run("var finaleGate={card:null};function finaleCopy(){return ''}");
+ g.env.finaleLocked=()=>true;
  g.run('renderFinaleButton()');
  assert.equal(g.$('#adminSec').classList.contains('hidden'),false);
  assert.equal(g.$('#btnFinale').textContent,'⏭️ Skip to Finale');

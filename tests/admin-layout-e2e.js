@@ -4,7 +4,8 @@ module.exports=async function adminLayoutE2E({b,ok,BASE,createBoardMock}){
  const mock=await createBoardMock();
  const wait=ms=>new Promise(r=>setTimeout(r,ms));
  const check=(name,fn)=>Promise.resolve().then(fn).then(()=>ok('ADMIN LAYOUT '+name,true),e=>ok('ADMIN LAYOUT '+name,false,e&&e.stack||String(e)));
- const FINAL='Admin card only. Skipping cues DJ Santa’s finale right away, after two confirmations.';
+ const FINAL='Jumps the DJ straight to the finale after two confirmations.';
+ const LOCKED='Unlocks after the 3rd bingo (awards).';
  const key='0123456789abcdef0123456789abcdef';
  try{
   for(const [w,h] of [[390,844],[360,740]]){
@@ -72,7 +73,8 @@ module.exports=async function adminLayoutE2E({b,ok,BASE,createBoardMock}){
         assert(hint.fontSize<start.fontSize,hkey+' should be smaller than button text');
         assert(hint.textRect.right<=btn.right+1,hkey+' text extends past button');
       }
-      assert.equal(m.finaleHint.text,FINAL);
+      assert.equal(m.finaleHint.text,started?FINAL:LOCKED);
+      assert.equal(m.btnFinale.disabled,!started);
       assert(Math.abs((m.startGameHint.y-start.bottom)-(m.finaleHint.y-skip.bottom))<=1,'helper spacing differs');
       if(started){
         assert.equal(start.text,'Game started ✓');
@@ -111,12 +113,14 @@ module.exports=async function adminLayoutE2E({b,ok,BASE,createBoardMock}){
     let before;
     await check(tag+' before start: full-width aligned buttons and helper lines',async()=>{before=await measure();verify(before,false)});
     if(w===390)await shot('admin-controls-before-390x844.png');
+    require('./finale-fixtures.js').setMockBingos(mock.store,ev,true,3);
     await check(tag+' confirming start shows disabled full-width "Game started ✓"',async()=>{
       await p.locator('#btnStartGame').click();
       assert.match(await p.locator('.modal').last().innerText(),/Start the game for every team now\?/);
       await p.locator('#btnStartConfirm').click();
       await p.waitForFunction(()=>document.getElementById('btnStartGame').textContent==='Game started ✓',null,{timeout:5000});
       await wait(300);
+      await p.waitForFunction(()=>!document.getElementById('btnFinale').disabled,null,{timeout:5000});
       const after=await measure();verify(after,true);
       assert(before&&after.btnStartGame.bg!==before.btnStartGame.bg,'disabled button should look different');
       const c=mock.store.controls().find(x=>x.event===ev&&x.test);
@@ -132,7 +136,11 @@ module.exports=async function adminLayoutE2E({b,ok,BASE,createBoardMock}){
       assert(!mock.store.controls().find(x=>x.event===ev&&x.test).skipAt);
     });
     await check(tag+' ungated admin card hides Start; player card hides admin controls',async()=>{
-      const frag=await open('Admin Layout Ungated '+w+' Christmas Lights',false,'ADMU'+w);
+      const ungated='Admin Layout Ungated '+w+' Christmas Lights';
+      const frag=await open(ungated,false,'ADMU'+w);
+      assert.equal(await p.locator('#finaleHint').textContent(),LOCKED);
+      require('./finale-fixtures.js').setMockBingos(mock.store,ungated,true,3);
+      await p.waitForFunction(()=>!document.getElementById('btnFinale').disabled,null,{timeout:5000});
       assert.equal(await p.locator('#btnStartGame').isVisible(),false);
       assert.equal(await p.locator('#startGameHint').isVisible(),false);
       assert.equal(await p.locator('#btnFinale').isVisible(),true);
