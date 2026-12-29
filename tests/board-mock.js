@@ -66,7 +66,7 @@ function createBoardMock(opts){
             let sr;
             if(name==='register_stream_key')sr=B.localStreamKeys.register(body,streamKeys);
             else if(name==='validate_stream_key')sr={ok:true,status:200,data:B.localStreamKeys.validate(body.p_key,streamKeys)};
-            else sr=B.localStreamKeys.rotate(body,streamKeys,store._rows);
+            else return send(401,JSON.stringify({code:'42501',details:null,hint:null,message:'permission denied for function rotate_stream_key'}),'application/json');
             if(!sr.ok)return send(sr.status||400,{message:sr.error||'rejected'});
             return send(200,JSON.stringify(sr.data),'application/json');
           }

@@ -48,7 +48,7 @@ function runtime(hash,search=''){
  vm.createContext(env);
  const names=['b64d','decodeCard','cardFrag','route','radioCardId','cardStreamKey','syncCardStreamConfig','resolveRadioUrl','radioStart','radioConnect','radioStop','radioSetState','renderRadio','refreshRadioUrl'];
  const maps=app.split('\n').filter(l=>/^var RADIO_(PILL|PILL_TEXT|BTN)=/.test(l)).join('\n');
- vm.runInContext(maps+"\nvar radioBaseUrl='',radioDenied=false,radioIdentity='',radioCurrentKey='',adminStreamReveal=false,adminStreamBusy=false;\n"+
+ vm.runInContext(maps+"\nvar radioBaseUrl='',radioDenied=false,radioIdentity='',radioCurrentKey='' ;\n"+
    ['route',...names.filter(n=>n!=='route')].map(extract).join('\n'),env);
  return {env,pill,btn,icon,text,requests,run:s=>vm.runInContext(s,env)};
 }
@@ -176,6 +176,189 @@ test('access probe treats 401 and 403 as denied but allows 5xx and network failu
    const p=CP.createStreamProbe();
    await p.check('https://radio.example/s?key='+KEY,KEY,async()=>({ok:true,data:{valid:false,reason:'revoked'}}),()=>denied++);
    assert.equal(denied,1);p.cancel();
+ }finally{global.fetch=original}
+});
+
+function generatorRuntime(unlocked=true){
+ const B=require(path.join(root,'board.js'));
+ const els={},store={};
+ const $=s=>{
+   if(!els[s]){
+     const classes=new Set();
+     els[s]={textContent:'',innerHTML:'',disabled:false,attrs:{},
+       classList:{contains:c=>classes.has(c),add:c=>classes.add(c),remove:c=>classes.delete(c),
+         toggle(c,on){if(on===undefined)on=!classes.has(c);if(on)classes.add(c);else classes.delete(c)},
+         addAll(){}},
+       setAttribute(k,v){this.attrs[k]=v},scrollIntoView(){}};
+   }
+   return els[s];
+ };
+ $('#gen').classList.add('on');
+ const local={};
+ local.getItem=k=>k in store?store[k]:null;
+ local.setItem=(k,v)=>{store[k]=String(v)};
+ const rows={};
+ const calls=[];
+ const pack=CP.getCardPack();
+ const env={CP,B,$,URLSearchParams,URL,console,TextEncoder,TextDecoder,btoa,atob,
+   LEGACY_DEFAULT_ITEMS:pack.legacy_items,GOALS:{line:{}},THEMES:{sweater:{}},
+   pc:k=>CP.resolvePackCopy(pack,k),DEFAULT_BASE:'https://example.test/index.html',
+   sig:msg=>crypto.createHmac('sha256','unit-signing-key').update(msg).digest('hex').slice(0,16),
+   esc:s=>String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c])),
+   localStorage:local,lsGet:(k,d)=>k in store?JSON.parse(store[k]):d,
+   RADIO_LS_KEY:'clbRadioStreamUrl',C:null,EVENT_CONFIG:null,gskGenerating:false,
+   password:unlocked?'test-password':'',copied:[],toasts:[],dialog:null,
+   toast(m){env.toasts.push(m)},copyText:async s=>{env.copied.push(s);return true},
+   modal(html,cb){env.dialog={html,cb}},showGenerator(){env.gateShown=(env.gateShown||0)+1},
+   generate(){throw new Error('rotation must not regenerate cards')}};
+ env.adminPw=()=>env.password;
+ env.setAdminPw=pw=>{env.password=pw||'';env.renderGenStreamKey()};
+ env.BingoBoard={postRegisterStreamKey:async(event,key,expires,pw,opts)=>{
+   calls.push({event,expires,pw});
+   if(pw!=='test-password')return {ok:false,status:403};
+   return B.localStreamKeys.register({p_event:event,p_test:false,p_key_hash:crypto.createHash('sha256').update(key).digest('hex'),
+     p_test_key_hash:crypto.createHash('sha256').update(opts.testKey).digest('hex'),p_expires_at:expires},rows);
+ }};
+ const expires=new Date(Date.now()+3600000).toISOString();
+ const cards=[0,1].map(i=>({id:'UNIT'+i,event:'Unit Test Event',team:i?'Host':'Player',goal:'line',theme:'sweater',free:true,
+   items:pack.items.slice(0,24),ct:1000,q:0,wt:'a'.repeat(32),wtTest:'b'.repeat(32),
+   sk:KEY,skTest:'f'.repeat(32),skExpires:expires,...(i?{at:'c'.repeat(32),atTest:'d'.repeat(32)}:{})}));
+ env.G={base:env.DEFAULT_BASE,stream:'https://radio.example/stream.mp3',cards};
+ local.setItem('xlb:gen',JSON.stringify(env.G));
+ B.localStreamKeys.register({p_event:'Unit Test Event',p_test:false,p_key_hash:crypto.createHash('sha256').update(KEY).digest('hex'),
+   p_test_key_hash:crypto.createHash('sha256').update('f'.repeat(32)).digest('hex'),p_expires_at:expires},rows);
+ env.renderCards=()=>env.renderGenStreamKey();
+ vm.createContext(env);
+ const names=['b64e','b64d','encodeCard','decodeCard','cardFrag','baseUrl','cardUrl','adminTokOk','radioLinkExtra','streamKeyLinkExtra','linkFor','radioNormalizeUrl','radioCardId','cardStreamKey','adminCardEligible','renderFinaleButton'];
+ const start=app.indexOf('var gskReveal=false'),end=app.indexOf('function initRadio(){');
+ vm.runInContext(names.map(extract).join('\n')+'\n'+app.slice(start,end),env);
+ return {env,$,calls,rows,B,run:s=>vm.runInContext(s,env)};
+}
+const plain=x=>JSON.parse(JSON.stringify(x));
+
+test('admin card back contains no key controls and keeps Skip to Finale',()=>{
+ const html=fs.readFileSync(path.join(root,'index.src.html'),'utf8');
+ const admin=html.slice(html.indexOf('<section class="backsec adminsec'),html.indexOf('</section>',html.indexOf('<section class="backsec adminsec')));
+ assert(admin.includes('id="btnFinale"'));assert(admin.includes('Skip to Finale'));
+ assert(!/Reveal|Copy stream URL|Rotate|stream key|listening key/i.test(admin));
+ for(const id of ['adminStreamKey','adminStreamKeyValue','btnStreamReveal','btnStreamCopy','btnStreamRotate'])assert(!html.includes('id="'+id+'"'));
+ assert(!app.includes('postRotateStreamKey'));
+ const g=generatorRuntime();
+ Object.assign(g.env,{C:g.env.G.cards[1],adminTok:'c'.repeat(32),verifyMode:false,tamper:[],finaleTriggered:false,finaleBusy:false,location:{hash:''}});
+ g.run('renderFinaleButton()');
+ assert.equal(g.$('#adminSec').classList.contains('hidden'),false);
+ assert.equal(g.$('#btnFinale').textContent,'⏭️ Skip to Finale');
+ g.run('renderGenStreamKey()');
+ assert(g.$('#gStreamKey').classList.contains('hidden'));
+ assert.equal(g.$('#gStreamKeyValue').textContent,'');
+});
+
+test('generator key section requires the organizer password and makes no locked changes',async()=>{
+ const html=fs.readFileSync(path.join(root,'index.src.html'),'utf8');
+ const start=html.indexOf('<div class="panel hidden streamkeysec" id="gStreamKey">');
+ assert(start>html.indexOf('<section id="gen"'));
+ assert(start<html.indexOf('<section id="card"'));
+ const g=generatorRuntime(false);
+ g.run('renderGenStreamKey()');
+ assert(g.$('#gStreamKey').classList.contains('hidden'));
+ assert.equal(g.$('#gStreamKeyValue').textContent,'');
+ await g.run('copyGenStreamUrl()');
+ g.run('rotateGenStreamPrompt()');
+ await g.run('rotateGenStreamKey(JSON.stringify(G.cards))');
+ assert.equal(g.calls.length,0);assert.equal(g.env.copied.length,0);assert.equal(g.env.dialog,null);
+ g.env.password='test-password';g.run('renderGenStreamKey()');
+ assert(!g.$('#gStreamKey').classList.contains('hidden'));
+ assert(!g.$('#gStreamKeyValue').textContent.includes(KEY));
+ assert(g.$('#gStreamKeyValue').textContent.includes('•'));
+ await g.run('copyGenStreamUrl()');
+ assert.deepEqual(g.env.copied,['https://radio.example/stream.mp3?key='+KEY]);
+ g.env.password='wrong-password';
+ await g.run('rotateGenStreamKey(JSON.stringify(G.cards))');
+ assert.equal(g.env.G.cards[0].sk,KEY);
+ assert(g.$('#gStreamKey').classList.contains('hidden'));
+ assert(g.$('#gStreamKey').innerHTML===''||g.$('#gRotatedLinks').innerHTML==='');
+ assert.equal(g.B.localStreamKeys.validate(KEY,g.rows).valid,true);
+});
+
+test('generator confirms rotation, preserves signed cards, and reports re-sharing new links',async()=>{
+ const g=generatorRuntime();
+ const before=plain(g.env.G.cards),links=plain(g.run('G.cards.map(linkFor)'));
+ g.run('renderGenStreamKey();rotateGenStreamPrompt()');
+ assert(g.env.dialog);assert.equal(g.calls.length,0);
+ g.env.dialog.cb('no',{remove(){}});
+ assert.equal(g.calls.length,0);
+ assert.deepEqual(plain(g.run('G.cards.map(linkFor)')),links);
+ g.run('rotateGenStreamPrompt()');
+ g.env.dialog.cb('yes',{remove(){}});
+ await new Promise(resolve=>setImmediate(resolve));
+ assert.equal(g.calls.length,1);
+ assert.deepEqual(g.calls[0],{event:'Unit Test Event',expires:before[0].skExpires,pw:'test-password'});
+ const after=plain(g.env.G.cards),next=plain(g.run('G.cards.map(linkFor)'));
+ assert.match(after[0].sk,/^[0-9a-f]{32}$/);assert.match(after[0].skTest,/^[0-9a-f]{32}$/);
+ assert.notEqual(after[0].sk,KEY);assert.notEqual(after[0].skTest,'f'.repeat(32));
+ for(let i=0;i<before.length;i++){
+   assert.deepEqual(Object.assign({},after[i],{sk:before[i].sk,skTest:before[i].skTest}),before[i]);
+   assert.equal(next[i],links[i].replace('&sk='+KEY,'&sk='+after[0].sk));
+   assert(g.$('#gRotatedLinks').innerHTML.includes(g.env.esc(next[i])));
+   for(const link of [links[i],next[i]]){
+     const h=new URLSearchParams(new URL(link).hash.slice(1));
+     const rt=runtime('#'+h.toString());rt.run('route()');
+     assert.equal(rt.env.tamper.length,0);assert.equal(rt.env.C.id,before[i].id);
+   }
+ }
+ assert.equal(g.B.localStreamKeys.validate(KEY,g.rows).reason,'unknown');
+ assert.equal(g.B.localStreamKeys.validate('f'.repeat(32),g.rows).reason,'unknown');
+ assert.equal(g.B.localStreamKeys.validate(after[0].sk,g.rows).reason,'ok');
+ assert.equal(g.B.localStreamKeys.validate(after[0].skTest,g.rows).reason,'ok');
+ assert.equal(g.$('#gStreamRotated').textContent,'Radio key rotated — old links can no longer play the radio. Re-share these new links with every team.');
+ assert.deepEqual(JSON.parse(g.env.localStorage.getItem('xlb:gen')).cards,after);
+});
+
+test('generator explains missing keys and disables rotation when saved links cannot be rebuilt',async()=>{
+ let g=generatorRuntime();
+ g.env.G.cards.forEach(c=>delete c.sk);
+ g.run('renderGenStreamKey()');
+ assert.match(g.$('#gStreamKeyMsg').textContent,/current radio listening key is not available/);
+ assert.equal(g.$('#gStreamKeyValue').textContent,'');
+ assert(g.$('#gStreamReveal').disabled);assert(g.$('#gStreamCopy').disabled);
+ for(const change of [G=>{G.cards=[]},G=>{delete G.cards[0].items},G=>{G.cards=[null]},G=>{delete G.cards[0].skExpires}]){
+   g=generatorRuntime();change(g.env.G);
+   g.run('renderGenStreamKey();rotateGenStreamPrompt()');
+   await g.run('rotateGenStreamKey(JSON.stringify(G.cards))');
+   assert(g.$('#gStreamRotate').disabled);
+   assert.match(g.$('#gStreamKeyMsg').textContent,/Rotate is unavailable/);
+   assert.equal(g.calls.length,0);assert.equal(g.env.dialog,null);
+ }
+});
+
+test('anonymous rotate_stream_key is denied by the mocked server and the migration revokes access',async()=>{
+ const createBoardMock=require(path.join(root,'tests','board-mock.js'));
+ const mock=await createBoardMock();
+ try{
+   const res=await fetch(mock.url+'/rest/v1/rpc/rotate_stream_key',{method:'POST',headers:{apikey:'local','Content-Type':'application/json'},
+     body:JSON.stringify({p_event:'Unit Test Event',p_card_id:'UNIT1',p_test:true,p_admin_token:'c'.repeat(32)})});
+   assert.equal(res.status,401);
+   const data=await res.json();assert.equal(data.code,'42501');assert.match(data.message,/permission denied/);
+   assert.deepEqual(mock.streamKeys,{});
+ }finally{await mock.close()}
+ const sql=fs.readFileSync(path.join(root,'migrations','v6b_stream_key_generator_rotate.sql'),'utf8').replace(/--.*$/gm,'').trim();
+ assert.match(sql,/REVOKE EXECUTE ON FUNCTION public\.rotate_stream_key\(text,text,boolean,text\) FROM anon, authenticated;/);
+ assert(!/register_stream_key|validate_stream_key|event_stream_key_status|DROP\s/i.test(sql));
+});
+
+test('readable CORS HEAD probe accepts empty 200 audio/mpeg and directly rejects 403',async()=>{
+ const original=global.fetch;
+ try{
+   for(const status of [200,403]){
+     let denied=0,fallbacks=0;
+     global.fetch=async(url,opts)=>{
+       assert.equal(opts.method,'HEAD');assert.equal(opts.mode,'cors');assert.equal(opts.credentials,'omit');
+       return new Response(null,{status,headers:{'Access-Control-Allow-Origin':'*',...(status===200?{'Content-Type':'audio/mpeg'}:{})}});
+     };
+     const p=CP.createStreamProbe();
+     await p.check('https://radio.example/stream.mp3?key='+KEY,KEY,async()=>{fallbacks++;return null},()=>denied++);
+     assert.equal(denied,status===403?1:0);assert.equal(fallbacks,0);p.cancel();
+   }
  }finally{global.fetch=original}
 });
 

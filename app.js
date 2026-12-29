@@ -457,7 +457,7 @@ function genDefaults(){return {event:pc('event_default'),teams:pc('default_teams
 /* Generator password lives only in this variable for the page's lifetime. It is never written to sessionStorage/localStorage; a reload asks again. */
 var ADMIN_PW='';
 function adminPw(){return ADMIN_PW}
-function setAdminPw(pw){ADMIN_PW=pw?String(pw):''}
+function setAdminPw(pw){ADMIN_PW=pw?String(pw):'';if(typeof renderGenStreamKey==='function'){if(!ADMIN_PW)gskReveal=false;renderGenStreamKey()}}
 try{sessionStorage.removeItem('xlb:genPw')}catch(e){} /* clear any copy left by an older build */
 function generatorUnlocked(){return !!adminPw()}
 function showGenerator(){if(!generatorUnlocked()){show('genGate');var inp=$('#gPw');if(inp){inp.value='';setTimeout(function(){try{inp.focus()}catch(e){}},50)}return false}show('gen');return true}
@@ -504,7 +504,14 @@ function confirmErase(n,eventName){return new Promise(function(resolve){
 function genCountError(){var msg='Could not check the leaderboard for existing cards for this event, so no cards were generated and nothing was erased. Check your connection and tap Generate again.';toast('⚠️ Could not check for existing cards. Nothing was generated.',3600);var el=$('#gGenErr');if(el){el.classList.remove('hidden');el.textContent='⚠️ '+msg}}
 function emptyMarks(free){var m=[],i;for(i=0;i<25;i++)m.push(false);if(free)m[12]=true;return m}
 function sha256HexStr(t){var b=sha256(new TextEncoder().encode(String(t||''))),i,s='';for(i=0;i<b.length;i++)s+=(b[i]<16?'0':'')+b[i].toString(16);return s}
-async function generate(){readGen();var gErr=$('#gGenErr');if(gErr){gErr.classList.add('hidden');gErr.textContent=''}var items=itemList(),need=G.free?24:25;if(items.length<need){alert('Please enter at least '+need+' unique items (you have '+items.length+').');return}
+async function generate(){
+ if(typeof gskBusy!=='undefined'&&gskBusy){toast('Wait for the radio key rotation to finish.');return}
+ if(typeof gskGenerating!=='undefined'&&gskGenerating)return;
+ gskGenerating=true;
+ try{await generateCards()}finally{gskGenerating=false;if(typeof renderGenStreamKey==='function')renderGenStreamKey()}
+}
+var gskGenerating=false;
+async function generateCards(){readGen();var gErr=$('#gGenErr');if(gErr){gErr.classList.add('hidden');gErr.textContent=''}var items=itemList(),need=G.free?24:25;if(items.length<need){alert('Please enter at least '+need+' unique items (you have '+items.length+').');return}
  if(!checkTeams()){toast('Shorten the team names that are over '+(((typeof BingoBoard!=='undefined'&&BingoBoard.TEAM_MAX)||40))+' characters, or tap Trim.',3200);return}
  var teams=G.teams.split('\n').map(function(s){return s.trim()}).filter(Boolean);if(!teams.length){alert('Add at least one team / vehicle name.');return}
  var genKey='',genTestKey='',genExpires=CP.streamKeyExpiry(G.streamLock||'',Date.now());
@@ -553,11 +560,13 @@ async function generate(){readGen();var gErr=$('#gGenErr');if(gErr){gErr.classLi
      return;
    }
  }
- cards.forEach(function(c){c.sk=EVENT_CONFIG.stream_key;c.skTest=genTestKey;c.skExpires=genExpires});
- G.cards=cards;lsSet('xlb:gen',G);renderCards();
+ cards.forEach(function(c){c.sk=EVENT_CONFIG.stream_key;c.skTest=genTestKey;c.skExpires=genExpires;c.raw=encodeCard(c)});
+ gskError='';
+ G.cards=cards;if(typeof gskRotated!=='undefined')gskRotated=false;if(typeof gskReveal!=='undefined')gskReveal=false;lsSet('xlb:gen',G);renderCards();
  var qw=$('#qBatchWarn');if(qw){qw.classList.toggle('hidden',!qWarn);if(qWarn)qw.textContent='⚠️ You generated '+teams.length+' cards but there are only '+nq+' trivia questions, so some cards will share a first question. Generate fewer cards so each car starts with a unique question.';}
  setTimeout(function(){$('#cardsPanel').scrollIntoView({behavior:'smooth'})},50)}
-function renderCards(){var p=$('#cardsPanel');if(!G.cards||!G.cards.length){p.classList.add('hidden');return}p.classList.remove('hidden');
+function renderCards(){var p=$('#cardsPanel');if(typeof renderGenStreamKey==='function')renderGenStreamKey();if(!Array.isArray(G.cards)||!G.cards.length){p.classList.add('hidden');return}p.classList.remove('hidden');
+ if(typeof genStreamState==='function'&&genStreamState().cards.some(function(c){return !c||typeof c!=='object'||!GOALS[c.goal]||!THEMES[c.theme]||!Array.isArray(c.items)})){p.classList.add('hidden');$('#cardList').innerHTML='';return}
  var h='',bad=0;G.cards.forEach(function(c,i){var qi=qrInfo(linkFor(c));if(!qi.ok)bad++;h+='<div class="cardrow"><div class="nm">'+esc(c.team)+'<small>Card '+esc(c.id)+' · '+esc(GOALS[c.goal].name)+' · '+esc(THEMES[c.theme].name)+(c.oh?' · 🔑':'')+(c.at?' · 🛡️ Admin card':'')+'</small>'+(qi.ok?'':'<small class="qrwarn">⚠️ Link is '+qi.len+' characters: '+(qi.tooLong?'too long for a QR code':'QR may not scan')+'. Use Share or Link.</small>')+'</div><button class="btn big" data-gact="share" data-i="'+i+'">📤 Share</button><button class="btn" data-gact="copy" data-i="'+i+'">📋 Link</button><button class="btn" data-gact="qr" data-i="'+i+'">🔳 QR</button><button class="btn" data-gact="open" data-i="'+i+'">▶️ Open</button><button class="btn testopen" data-gact="opentest" data-i="'+i+'">🧪 Open in test mode</button></div>'});
  $('#cardList').innerHTML=h;$('#qrWarnAll').classList.toggle('hidden',!bad);$('#qrWarnAll').textContent='⚠️ '+bad+' card link(s) are too long for a reliable QR code because of the custom item list. Share/Copy links still work; shorter items fix the QR.'}
 function adminTokOk(t){return /^[0-9a-f]{32}$/.test(String(t||''))}
@@ -633,7 +642,6 @@ function renderFinaleButton(){
   var show=adminCardEligible();
   b.classList.toggle('hidden',!show);
   var asec=$('#adminSec');if(asec)asec.classList.toggle('hidden',!show);
-  if(typeof renderAdminStreamKey==='function')renderAdminStreamKey();
   if(!show)return;
   b.classList.toggle('done',finaleTriggered);
   b.disabled=finaleTriggered||finaleBusy;
@@ -819,7 +827,6 @@ var radio={url:'',wanted:false,live:false,attempt:0,reconnects:0,retry:null,watc
 function radioNormalizeUrl(raw){var s=String(raw||'').trim();if(!s)return '';try{var u=new URL(s);if(u.protocol==='https:'||u.protocol==='http:')return u.href}catch(e){}return ''}
 function radioParamFrom(str,sep){var out='';String(str||'').split(sep).forEach(function(p){if(p.indexOf('stream=')===0){try{out=decodeURIComponent(p.slice(7).replace(/\+/g,'%20'))}catch(e){out=p.slice(7)}}});return out}
 var radioBaseUrl='',radioDenied=false,radioIdentity='',radioProbe=CP.createStreamProbe();
-var adminStreamReveal=false,adminStreamBusy=false;
 function radioCardId(){return C?String(C.event)+'|'+String(C.id)+'|'+(qTestMode()?'test':'live'):''}
 function cardStreamKey(){
  var linked=CP.streamLinkKey(location,false);
@@ -1024,96 +1031,150 @@ function refreshRadioUrl(){
   if(id!==radioIdentity||u!==prevUrl||prevKey!==radioCurrentKey){
     if(radio.wanted)radioStop();
     radioDenied=false;
-    adminStreamReveal=false;
     radioIdentity=id;
     radio.url=u;
   }
-  if(typeof renderAdminStreamKey==='function')renderAdminStreamKey();
   renderRadio();
 }
-/* Host-only radio listening key controls. Plaintext exists only in card links
-   and on devices that received them; Supabase stores its SHA-256 hash. */
-function renderAdminStreamKey(){
- var sec=$('#adminStreamKey');if(!sec)return;
- var val=$('#adminStreamKeyValue'),rev=$('#btnStreamReveal'),cp=$('#btnStreamCopy'),rot=$('#btnStreamRotate');
- if(!adminCardEligible()){
-   adminStreamReveal=false;
+var gskReveal=false,gskBusy=false,gskRotated=false,gskError='';
+var GSK_ROTATED_MSG='Radio key rotated — old links can no longer play the radio. Re-share these new links with every team.';
+function genStreamAllowed(){
+ var g=$('#gen');
+ return !!adminPw()&&!!g&&g.classList.contains('on')&&!C;
+}
+function genStreamState(){
+ var cards=G&&Array.isArray(G.cards)?G.cards:[];
+ var out={cards:cards,key:'',event:'',expires:'',problem:'',missing:''};
+ var missing='The current radio listening key is not available on this device. It is only saved in the browser that generated or rotated these cards.';
+ if(!cards.length){
+   out.missing=missing;
+   out.problem='Rotate is unavailable because this browser has no saved cards from which to rebuild the existing card links.';
+   return out;
+ }
+ try{
+   var first=cards[0];
+   cards.forEach(function(c){
+     if(!c||typeof c!=='object'||!c.id||!c.event||!Array.isArray(c.items)||c.items.length<24)throw new Error('incomplete card');
+     if(String(c.event)!==String(first.event))throw new Error('mixed events');
+     var link=linkFor(c),params=new URLSearchParams(link.slice(link.indexOf('#')+1));
+     var payload=params.get('c');
+     if(!payload||params.get('s')!==sig('c|'+payload))throw new Error('invalid link');
+     var decoded=decodeCard(payload);
+     if(decoded.id!==c.id||String(decoded.event)!==String(c.event)||decoded.team!==String(c.team||'Team')||JSON.stringify(decoded.items)!==JSON.stringify(c.items))throw new Error('mismatched card');
+     if(!GOALS[c.goal]||!THEMES[c.theme])throw new Error('unknown card settings');
+     if(c.at&&!adminTokOk(c.at))throw new Error('bad admin token');
+   });
+   out.event=String(first.event);
+ }catch(e){
+   out.missing=missing;
+   out.problem='Rotate is unavailable because the existing card links cannot be rebuilt from the data saved in this browser.';
+   return out;
+ }
+ var keys=cards.map(function(c){return c.sk});
+ if(CP.isStreamKey(keys[0])&&keys.every(function(k){return k===keys[0]}))out.key=keys[0];
+ else out.missing=missing;
+ var exp=cards[0].skExpires;
+ if(exp&&isFinite(+new Date(exp))&&cards.every(function(c){return c.skExpires===exp}))out.expires=exp;
+ else out.problem='Rotate is unavailable because the saved cards do not include the radio key expiry time.';
+ if(!out.problem&&cards.some(function(c){return c.skTest&&!CP.isStreamKey(c.skTest)}))out.problem='Rotate is unavailable because the saved test card links cannot be rebuilt from this browser.';
+ return out;
+}
+function genStreamBase(){
+ var u=radioNormalizeUrl(G&&G.stream);
+ if(u)return u;
+ try{var saved=radioNormalizeUrl(localStorage.getItem(RADIO_LS_KEY)||'');if(saved)return saved}catch(e){}
+ try{if(typeof BOARD_CONFIG!=='undefined'&&BOARD_CONFIG.radioStreamUrl)return radioNormalizeUrl(BOARD_CONFIG.radioStreamUrl)}catch(e){}
+ return '';
+}
+function renderGenStreamKey(){
+ var sec=$('#gStreamKey');if(!sec)return;
+ var val=$('#gStreamKeyValue'),links=$('#gRotatedLinks'),notice=$('#gStreamRotated');
+ if(!genStreamAllowed()){
+   gskReveal=false;
    sec.classList.add('hidden');
    if(val)val.textContent='';
+   if(links)links.innerHTML='';
+   if(notice){notice.textContent='';notice.classList.add('hidden')}
    return;
  }
  sec.classList.remove('hidden');
- var k=cardStreamKey();
- if(val)val.textContent=k?(adminStreamReveal?k:'••••••••••••••••••••••••••••••••'):'No listening key on this card';
- if(rev){rev.textContent=adminStreamReveal?'Hide':'Reveal';rev.setAttribute('aria-pressed',adminStreamReveal?'true':'false');rev.disabled=!k}
- if(cp)cp.disabled=!(k&&radioBaseUrl);
- if(rot){rot.disabled=adminStreamBusy;rot.textContent=adminStreamBusy?'Rotating…':'Rotate key'}
+ var st=genStreamState();
+ val.textContent=st.key?(gskReveal?st.key:'••••••••••••••••••••••••••••••••'):'';
+ val.classList.toggle('hidden',!st.key);
+ var msg=$('#gStreamKeyMsg'),base=genStreamBase();
+ var messages=[];
+ if(st.missing)messages.push(st.missing);
+ if(st.key&&!base)messages.push('No radio stream URL is configured, so the stream URL cannot be copied.');
+ if(st.problem)messages.push(st.problem);
+ if(gskError)messages.push(gskError);
+ msg.textContent=messages.join(' ');
+ msg.classList.toggle('hidden',!messages.length);
+ $('#gStreamKeyEvent').textContent=st.event?'Event: '+st.event:'';
+ var rev=$('#gStreamReveal'),cp=$('#gStreamCopy'),rot=$('#gStreamRotate');
+ rev.textContent=gskReveal?'Hide':'Reveal';rev.setAttribute('aria-pressed',gskReveal?'true':'false');
+ rev.disabled=!st.key;
+ cp.disabled=!(st.key&&base);
+ rot.disabled=!!st.problem||gskBusy||gskGenerating;
+ rot.textContent=gskBusy?'Rotating…':'Rotate stream key';
+ if(gskRotated){
+   notice.textContent=GSK_ROTATED_MSG;notice.classList.remove('hidden');
+   links.innerHTML=st.cards.map(function(c){
+     return '<li><strong>'+esc(c.team)+(c.at?' (Admin card)':'')+'</strong><textarea readonly rows="2" aria-label="New card link for '+esc(c.team)+'">'+esc(linkFor(c))+'</textarea></li>';
+   }).join('');
+   links.classList.remove('hidden');
+ }else{
+   notice.textContent='';notice.classList.add('hidden');
+   links.innerHTML='';links.classList.add('hidden');
+ }
 }
-function toggleAdminStreamReveal(){
- if(!adminCardEligible())return;
- adminStreamReveal=!adminStreamReveal;renderAdminStreamKey();
-}
-async function copyAdminStreamUrl(){
- if(!adminCardEligible())return;
- resolveRadioUrl();
- var u=CP.streamUrlWithKey(radioBaseUrl,cardStreamKey());
- if(!u){toast('No radio stream URL or listening key is available.');return}
- var ok=await copyText(u);
+async function copyGenStreamUrl(){
+ if(!genStreamAllowed())return;
+ var st=genStreamState(),base=genStreamBase();
+ if(!st.key||!base){renderGenStreamKey();return}
+ var ok=await copyText(CP.streamUrlWithKey(base,st.key));
  toast(ok?'📋 Stream URL copied':'Copy failed');
 }
-function rotateAdminStreamPrompt(){
- if(!adminCardEligible()||adminStreamBusy)return;
- modal('<h2>Rotate radio listening key?</h2><p style="font-weight:700">The current key will stop working immediately. This admin card will get the new key. Other players will need new card links, and you must update the radio launcher with the new stream URL.</p><div class="row"><button class="btn big" data-act="yes" id="btnStreamRotateConfirm">Rotate key</button><button class="btn" data-act="no">Cancel</button></div>',
- function(a,m){m.remove();if(a==='yes')rotateAdminStreamKey()});
+function rotateGenStreamPrompt(){
+ if(!genStreamAllowed()){showGenerator();return}
+ var st=genStreamState();
+ if(st.problem||gskBusy||gskGenerating){renderGenStreamKey();return}
+ var snapshot=JSON.stringify(st.cards);
+ modal('<h2>Rotate radio listening key?</h2><p style="font-weight:700">The current radio key will stop working immediately for live and test cards. Card contents stay the same, but you must re-share the new links with every team and update the radio launcher.</p><div class="row"><button class="btn big" data-act="yes" id="gStreamRotateConfirm">Rotate stream key</button><button class="btn" data-act="no">Cancel</button></div>',
+ function(a,m){m.remove();if(a==='yes')rotateGenStreamKey(snapshot)});
 }
-async function rotateAdminStreamKey(){
- if(!adminCardEligible()||adminStreamBusy)return;
- if(typeof BingoBoard==='undefined'||!BingoBoard.postRotateStreamKey){toast('Key rotation is unavailable.');return}
- var card=C,id=radioCardId(),test=qTestMode(),old=cardStreamKey(),linked=CP.streamLinkKey(location,false);
- adminStreamBusy=true;renderAdminStreamKey();
- var r=null;
- try{r=await BingoBoard.postRotateStreamKey(card.event,card.id,test,adminTok)}catch(e){r=null}
- adminStreamBusy=false;
- if(!r||!r.ok||!r.data||!CP.isStreamKey(r.data.key)){
-   renderAdminStreamKey();
-   toast(r&&(r.status===401||r.status===403)?'⛔ This admin link is not authorized to rotate the radio key.':'⚠️ Could not rotate the radio key. Check your connection and try again.',3600);
-   return;
- }
- var key=r.data.key,storage='xlb:rotatedRadioKey:'+id,prev=lsGet(storage,null);
- var links=prev&&Array.isArray(prev.links)?prev.links.slice():[];
- [linked,old,key].forEach(function(k){if((CP.isStreamKey(k)||k==='')&&links.indexOf(k)<0)links.push(k)});
- lsSet(storage,{key:key,links:links.slice(-20),expires_at:r.data.expires_at||null});
+async function rotateGenStreamKey(snapshot){
+ if(!genStreamAllowed()){showGenerator();return}
+ var st=genStreamState();
+ if(st.problem||gskBusy||gskGenerating){renderGenStreamKey();return}
+ if(snapshot!==JSON.stringify(st.cards)){gskError='The saved cards changed. Review them and rotate again.';renderGenStreamKey();return}
+ var persisted=lsGet('xlb:gen',null);
+ if(!persisted||JSON.stringify(persisted.cards)!==snapshot){gskError='The cards saved in this browser differ from the ones shown here. Reopen the generator and try again.';renderGenStreamKey();return}
+ if(typeof BingoBoard==='undefined'||!BingoBoard.postRegisterStreamKey){gskError='Key rotation is unavailable.';renderGenStreamKey();return}
+ var key,testKey;
  try{
-   var updateGen=function(g){
-     if(!g||!Array.isArray(g.cards))return false;
-     var changed=false;
-     g.cards.forEach(function(c){
-       if(c&&c.event===card.event&&g.cards.some(function(x){return x.id===card.id&&x.event===card.event})){
-         if(test)c.skTest=key;else c.sk=key;
-         changed=true;
-       }
-     });
-     return changed;
-   };
-   var savedGen=lsGet('xlb:gen',null);
-   if(updateGen(savedGen))lsSet('xlb:gen',savedGen);
-   updateGen(G);
- }catch(e){}
- if(C===card){
-   adminStreamReveal=false;
-   try{
-     var parts=location.hash.slice(1).split('&').filter(function(part){return part.indexOf('sk=')!==0});
-     parts.push('sk='+key);
-     history.replaceState(null,'',location.pathname+location.search+'#'+parts.join('&'));
-   }catch(e){}
-   if(radio.wanted)radioStop();
-   radioDenied=false;
-   refreshRadioUrl();
-   radio.url=resolveRadioUrl();
-   renderRadio();
+   do{key=CP.generateStreamKey()}while(key===st.key||st.cards.some(function(c){return c.skTest===key}));
+   do{testKey=CP.generateStreamKey()}while(testKey===key||testKey===st.key||st.cards.some(function(c){return c.skTest===testKey}));
+ }catch(e){gskError='Could not create a secure radio key. Nothing was changed.';renderGenStreamKey();return}
+ gskBusy=true;gskError='';renderGenStreamKey();
+ var r=null;
+ try{r=await BingoBoard.postRegisterStreamKey(st.event,key,st.expires,adminPw(),{testKey:testKey})}catch(e){r=null}
+ gskBusy=false;
+ if(!r||!r.ok){
+   if(r&&(r.status===401||r.status===403)){
+     setAdminPw('');showGenerator();toast('Organizer password was rejected. The radio key was not rotated.',3600);return;
+   }
+   gskError='Could not rotate the radio key. The existing links were kept. Check your connection and try again.';
+   renderGenStreamKey();return;
  }
- renderAdminStreamKey();
- toast('🔑 Radio key rotated. Re-share card links with other players and update the radio launcher.',4800);
+ st.cards.forEach(function(c){c.sk=key;c.skTest=testKey});
+ if(EVENT_CONFIG&&EVENT_CONFIG.event_id===st.event)EVENT_CONFIG.stream_key=key;
+ var saved=false;
+ try{localStorage.setItem('xlb:gen',JSON.stringify(G));saved=true}catch(e){}
+ if(!saved)gskError='The new key was registered, but this browser could not save it. Copy the new links now before closing this page.';
+ gskReveal=false;gskRotated=true;
+ renderCards();
+ renderGenStreamKey();
+ try{$('#gStreamKey').scrollIntoView({behavior:'smooth',block:'start'})}catch(e){}
 }
 
 function initRadio(){
@@ -1122,9 +1183,10 @@ function initRadio(){
   radio.url=resolveRadioUrl();
   var btn=$('#btnRadioToggle');
   if(btn)btn.addEventListener('click',function(e){e.preventDefault();radioToggle()});
-  if($('#btnStreamReveal'))$('#btnStreamReveal').addEventListener('click',toggleAdminStreamReveal);
-  if($('#btnStreamCopy'))$('#btnStreamCopy').addEventListener('click',copyAdminStreamUrl);
-  if($('#btnStreamRotate'))$('#btnStreamRotate').addEventListener('click',rotateAdminStreamPrompt);
+  if($('#gStreamReveal'))$('#gStreamReveal').addEventListener('click',function(){if(!genStreamAllowed())return;if(!genStreamState().key)return;gskReveal=!gskReveal;renderGenStreamKey()});
+  if($('#gStreamCopy'))$('#gStreamCopy').addEventListener('click',copyGenStreamUrl);
+  if($('#gStreamRotate'))$('#gStreamRotate').addEventListener('click',rotateGenStreamPrompt);
+  ['#gStream','#gBase'].forEach(function(sel){$(sel)&&$(sel).addEventListener('change',function(){if(!genStreamAllowed())return;readGen();renderCards()})});
   window.addEventListener('hashchange',function(){setTimeout(refreshRadioUrl,0)});
   renderRadio();
 }
@@ -1136,7 +1198,8 @@ function initRadio(){
 // =============== ROUTER ===============
 function show(id){var prev=document.querySelector('.screen.on');document.querySelectorAll('.screen').forEach(function(s){s.classList.toggle('on',s.id===id)});var active=document.querySelector('.screen.on'),snow=active&&active.querySelector('.snow');
  if(prev!==active||!snow||!snow.firstChild)buildSnow(snowTheme||document.body.getAttribute('data-theme'));
- else document.querySelectorAll('.snow').forEach(function(el){if(el!==snow&&el.firstChild)el.innerHTML=''})}
+ else document.querySelectorAll('.snow').forEach(function(el){if(el!==snow&&el.firstChild)el.innerHTML=''});
+ if(typeof renderGenStreamKey==='function'){if(id!=='gen'){gskReveal=false;renderGenStreamKey()}else renderGenStreamKey()}}
 function route(){var h=location.hash.slice(1),params={};h.split('&').forEach(function(p){var k=p.indexOf('=');if(k>0)params[p.slice(0,k)]=p.slice(k+1)});
  document.querySelectorAll('.modal').forEach(function(m){m.remove()});promptOpen=false;
  if(params.c){try{var c=decodeCard(params.c),v=null,probs=[];if(params.s!==sig('c|'+params.c))probs.push(params.s?'Card details (items, goal, team, etc.) do not match the organizer\'s signature.':'This link has no organizer signature.');

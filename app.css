@@ -466,9 +466,14 @@ body.page-hidden,body.page-hidden *,body.page-hidden::before,body.page-hidden::a
 body.pack-no-snow .snow{display:none!important}
 .streamkeysec{margin-top:14px}
 .streamkeysec h4{margin:0 0 8px}
-#adminStreamKeyValue{display:block;overflow-wrap:anywhere;padding:8px 10px;border-radius:8px;background:rgba(255,255,255,.85);color:#222;font-size:15px;text-shadow:none;user-select:text;-webkit-user-select:text}
+#gStreamKeyValue{display:block;overflow-wrap:anywhere;padding:8px 10px;border-radius:8px;background:rgba(255,255,255,.85);color:#222;font-size:15px;text-shadow:none;user-select:text;-webkit-user-select:text}
 .streamkeyactions{display:flex;flex-wrap:wrap;gap:8px;margin:8px 0}
 .streamkeyactions .btn{flex:1 1 auto}
+#gStreamKey .streamkeyactions .btn:disabled{opacity:.5;cursor:not-allowed}
+#gRotatedLinks{padding-left:20px;margin-bottom:0}
+#gRotatedLinks li{margin:10px 0}
+#gRotatedLinks textarea{display:block;width:100%;box-sizing:border-box;margin-top:4px;font-size:12px;word-break:break-all}
+#gStreamRotated{white-space:normal;font-weight:700}
 #card.land .backactions .btn.radiotoggle[data-state=unavailable],
 #card.land .backactions .btn.radiotoggle[data-state=nokey]{flex:1 1 100%;min-width:0;padding:6px 8px;font-size:13px;line-height:1.2}
 @media (max-width:420px){

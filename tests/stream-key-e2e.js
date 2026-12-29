@@ -32,15 +32,16 @@ module.exports=async function streamKeyE2E({b,ok,BASE,createBoardMock}){
    const req=route.request(),u=new URL(req.url());
    if(u.pathname==='/__sk_stream.mp3'){
     requests.push({url:req.url(),method:req.method()});
+    if(req.method()==='OPTIONS')return route.fulfill({status:204,headers:cors,body:''});
     if(mode==='500')return route.fulfill({status:500,headers:cors,contentType:'text/plain',body:'unavailable'});
     if(mode==='network')return route.abort('failed');
     const key=u.searchParams.get('key');
     const v=require('../board.js').localStreamKeys.validate(key,mock.streamKeys);
     if(mode==='403'||!v.valid){
       if(mode==='cors403')return route.fulfill({status:403,contentType:'text/plain',body:'forbidden'});
-      return route.fulfill({status:403,headers:cors,contentType:'text/plain',body:'forbidden'});
+      return route.fulfill({status:403,headers:cors,contentType:'text/plain',body:req.method()==='HEAD'?'':'forbidden'});
     }
-    return route.fulfill({status:200,headers:cors,contentType:'audio/wav',body:req.method()==='HEAD'?'':wav});
+    return route.fulfill({status:200,headers:cors,contentType:req.method()==='HEAD'?'audio/mpeg':'audio/wav',body:req.method()==='HEAD'?'':wav});
    }
    if(u.hostname!=='localhost'&&u.hostname!=='127.0.0.1'){external.push(u.origin);return route.abort()}
    if(u.pathname==='/radio.html')return route.fulfill({status:200,contentType:'text/html',body:radioHtml()});
@@ -205,49 +206,246 @@ module.exports=async function streamKeyE2E({b,ok,BASE,createBoardMock}){
    });
   }
 
-  await check('non-admin card does not show host key controls',async()=>{
-   await go(player);
-   assert.equal(await p.locator('#adminStreamKey').isVisible(),false);
-   assert.equal(await p.locator('#adminStreamKeyValue').textContent(),'');
-  });
-
-  await check('admin card masks, reveals, copies, and rotates the key',async()=>{
-   await go(admin);
+  const noAdminControls=async url=>{
+   await go(url);
    await wait(450);await p.evaluate(()=>document.querySelectorAll('.modal').forEach(m=>m.remove()));
    await p.evaluate(()=>window.__bingo.setCardFlipped(true));
-   await p.waitForSelector('#adminStreamKey',{state:'visible'});
-   const masked=await p.locator('#adminStreamKeyValue').textContent();
-   assert(!masked.includes(testKey)&&masked.includes('•'));
-   await p.locator('#btnStreamReveal').click();
-   assert.equal(await p.locator('#btnStreamReveal').getAttribute('aria-pressed'),'true');
-   assert.equal(await p.locator('#adminStreamKeyValue').textContent(),testKey);
-   await p.locator('#btnStreamCopy').click();
-   assert.equal(await p.evaluate(()=>window.__copied[window.__copied.length-1]),STREAM+'?key='+testKey);
-   await p.locator('#btnStreamRotate').click();
-   await p.locator('#btnStreamRotateConfirm').click();
-   await p.waitForFunction(old=>window.__bingo.eventConfig().stream_key!==old,testKey,{timeout:5000});
-   const s=await state();
-   assert.match(s.config,/^[0-9a-f]{32}$/);
-   assert(!(await p.locator('#adminStreamKeyValue').textContent()).includes(s.config));
-   const call=rpc.filter(r=>r.name==='rotate_stream_key').pop().body;
-   assert.equal(call.p_test,true);assert.equal(call.p_card_id,gen.cards[1].id);
-   assert.equal(call.p_admin_token,gen.cards[1].atTest);
-   const B=require('../board.js');
-   assert.equal(B.localStreamKeys.validate(testKey,mock.streamKeys).valid,false);
-   assert.equal(B.localStreamKeys.validate(s.config,mock.streamKeys).valid,true);
-   assert.equal(B.localStreamKeys.validate(gen.cards[0].sk,mock.streamKeys).valid,true);
-   await p.reload();await p.waitForSelector('#card.on');
-   assert.equal((await state()).config,s.config);
-   await go(admin);
-   assert.equal((await state()).config,s.config);
-   await p.locator('#btnStreamCopy').evaluate(e=>e.click());
-   assert.equal(await p.evaluate(()=>window.__copied[window.__copied.length-1]),STREAM+'?key='+s.config);
-   await play();await p.waitForFunction(()=>window.__bingo.radioState().state==='live',null,{timeout:8000});
+   await p.waitForSelector('#adminSec',{state:'visible'});
+   assert(await p.locator('#btnFinale').isVisible());
+   assert.equal((await p.locator('#btnFinale').textContent()).includes('Skip to Finale'),true);
+   assert.equal(await p.locator('#adminStreamKey,#adminStreamKeyValue,#btnStreamReveal,#btnStreamCopy,#btnStreamRotate').count(),0);
+   assert.equal(await p.locator('#card').getByRole('button',{name:/Reveal|Copy stream URL|Rotate/i}).count(),0);
+   assert.equal(await p.locator('#adminSec').getByText(/radio listening key/i).count(),0);
+   assert.equal(await p.locator('#gStreamKey').isVisible(),false);
+   assert.equal(await p.locator('#gStreamKeyValue').textContent(),'');
+  };
+  await check('non-admin card does not show host key controls',async()=>{
    await go(player);
-   assert.equal(await p.locator('#adminStreamKey').isVisible(),false);
-   assert.equal(await p.locator('#adminStreamKeyValue').textContent(),'');
+   await p.evaluate(()=>window.__bingo.setCardFlipped(true));
+   assert.equal(await p.locator('#adminSec').isVisible(),false);
+   assert.equal(await p.locator('#gStreamKey').isVisible(),false);
+   assert.equal(await p.locator('#gStreamKeyValue').textContent(),'');
+  });
+  for(const kind of ['test','live']){
+   await check('admin card back ('+kind+') has no key controls and keeps Skip to Finale',async()=>{
+    await noAdminControls(kind==='test'?admin:gen.links[1]);
+   });
+  }
+
+  const openGenerator=async()=>{
+   await p.goto('about:blank');await p.goto(BASE+'#gen');
+   await p.waitForSelector('#genGate.on');
+  };
+  const unlock=async()=>{
+   await p.locator('#gPw').fill('mock-organizer');
+   await p.locator('#gPwGo').click();
+   await p.waitForSelector('#gen.on');
+   await p.waitForSelector('#gStreamKey',{state:'visible'});
+  };
+  const savedGenerator=JSON.stringify(await p.evaluate(()=>JSON.parse(localStorage.getItem('xlb:gen'))));
+  const setSaved=async value=>{
+   await p.evaluate(v=>{localStorage.setItem('xlb:gen',v)},value);
+   await openGenerator();await unlock();
+  };
+  const B=require('../board.js');
+  const hash=k=>crypto.createHash('sha256').update(k).digest('hex');
+  const params=u=>new URLSearchParams(new URL(u).hash.slice(1));
+  const regs=()=>rpc.filter(r=>r.name==='register_stream_key');
+
+  await check('generator key section stays hidden until the organizer password is accepted',async()=>{
+   await openGenerator();
+   const hidden=async()=>{
+    assert.equal(await p.locator('#gStreamKey').isVisible(),false);
+    assert.equal(await p.locator('#gStreamKeyValue').textContent(),'');
+    assert.equal(await p.locator('#gRotatedLinks').innerHTML(),'');
+   };
+   await hidden();
+   const before=regs().length;
+   await p.evaluate(()=>{for(const id of ['gStreamReveal','gStreamCopy','gStreamRotate'])document.getElementById(id).click()});
+   assert.equal(await p.locator('#gStreamRotateConfirm').count(),0);
+   assert.equal(await p.evaluate(()=>window.__copied.length),0);
+   await p.locator('#gPwGo').click();await hidden();
+   const reject=route=>route.request().method()==='POST'?
+     route.fulfill({status:403,headers:cors,contentType:'application/json',body:JSON.stringify({message:'bad password',code:'42501'})}):route.fallback();
+   await p.route('**/rest/v1/rpc/verify_admin',reject);
+   await p.locator('#gPw').fill('wrong-password');await p.locator('#gPwGo').click();
+   await p.waitForFunction(()=>document.querySelector('#gPwErr').textContent.length>0);
+   await hidden();
+   await p.unroute('**/rest/v1/rpc/verify_admin',reject);
+   assert.equal(regs().length,before);
+   await unlock();
+   assert.equal(await p.locator('#gen #gStreamKey').count(),1);
+  });
+
+  await check('generator masks, reveals, and copies the current key and stream URL',async()=>{
+   const key=gen.cards[0].sk;
+   const masked=await p.locator('#gStreamKeyValue').textContent();
+   assert(!masked.includes(key)&&masked.includes('•'));
+   await p.locator('#gStreamReveal').click();
+   assert.equal(await p.locator('#gStreamKeyValue').textContent(),key);
+   assert.equal(await p.locator('#gStreamReveal').getAttribute('aria-pressed'),'true');
+   await p.locator('#gStreamCopy').click();
+   assert.equal(await p.evaluate(()=>window.__copied[window.__copied.length-1]),STREAM+'?key='+key);
+   await go(gen.links[1]);
+   assert.equal(await p.locator('#gStreamKeyValue').textContent(),'');
+   await openGenerator();await unlock();
+   assert((await p.locator('#gStreamKeyValue').textContent()).includes('•'));
+  });
+
+  await check('generator reports a missing local key instead of guessing',async()=>{
+   const before=regs().length;
+   await p.evaluate(()=>{const g=JSON.parse(localStorage.getItem('xlb:gen'));g.cards.forEach(c=>{delete c.sk});localStorage.setItem('xlb:gen',JSON.stringify(g))});
+   await openGenerator();await unlock();
+   assert((await p.locator('#gStreamKeyMsg').textContent()).includes('current radio listening key is not available'));
+   assert.equal(await p.locator('#gStreamKeyValue').textContent(),'');
+   assert(await p.locator('#gStreamReveal').isDisabled());
+   assert(await p.locator('#gStreamCopy').isDisabled());
+   assert.equal(regs().length,before);
+  });
+
+  for(const kind of ['no cards','incomplete cards']){
+   await check('Rotate is disabled with an explanation when links cannot be rebuilt: '+kind,async()=>{
+    const g=JSON.parse(savedGenerator);
+    if(kind==='no cards')g.cards=[];else delete g.cards[1].items;
+    await setSaved(JSON.stringify(g));
+    assert(await p.locator('#gStreamRotate').isDisabled());
+    assert((await p.locator('#gStreamKeyMsg').textContent()).includes('Rotate is unavailable'));
+    const before=rpc.length;
+    await p.locator('#gStreamRotate').evaluate(e=>e.click());
+    assert.equal(await p.locator('#gStreamRotateConfirm').count(),0);
+    assert.equal(rpc.slice(before).filter(r=>['register_stream_key','register_cards','rotate_stream_key'].includes(r.name)).length,0);
+    assert.deepEqual(await p.evaluate(()=>JSON.parse(localStorage.getItem('xlb:gen')).cards),g.cards);
+   });
+  }
+
+  await check('rotation requires confirmation and cancel keeps the current key',async()=>{
+   await setSaved(savedGenerator);
+   const before=regs().length;
+   await p.locator('#gStreamRotate').click();
+   await p.waitForSelector('#gStreamRotateConfirm',{state:'visible'});
+   assert.equal(regs().length,before);
+   assert.equal(await p.locator('#gStreamRotated').isVisible(),false);
+   await p.locator('.modal [data-act="no"]').click();
+   assert.equal(regs().length,before);
+   assert.deepEqual((await readGen()).links,gen.links);
+  });
+
+  await check('failed rotation keeps existing links',async()=>{
+   const fail=route=>route.request().method()==='POST'?
+     route.fulfill({status:500,headers:cors,contentType:'application/json',body:JSON.stringify({message:'temporary failure'})}):route.fallback();
+   await p.route('**/rest/v1/rpc/register_stream_key',fail);
+   try{
+    await p.locator('#gStreamRotate').click();await p.locator('#gStreamRotateConfirm').click();
+    await p.waitForFunction(()=>document.querySelector('#gStreamKeyMsg').textContent.includes('Could not rotate'));
+    assert.deepEqual((await readGen()).links,gen.links);
+    assert.equal(await p.locator('#gStreamRotated').isVisible(),false);
+   }finally{await p.unroute('**/rest/v1/rpc/register_stream_key',fail)}
+  });
+
+  const beforeRotation=gen;
+  await check('confirmed generator rotation reoutputs every link with identical cards and signatures',async()=>{
+   gen=await readGen();
+   const before=gen,mark=rpc.length;
+   // Editing the form does not change which saved event is rotated.
+   await p.fill('#gEvent','Another Unsaved Event');
+   await p.locator('#gStreamRotate').click();
+   await p.locator('#gStreamRotateConfirm').click();
+   await p.waitForSelector('#gStreamRotated',{state:'visible'});
+   gen=await readGen();
+   const key=gen.cards[0].sk,tk=gen.cards[0].skTest;
+   assert.match(key,/^[0-9a-f]{32}$/);assert.match(tk,/^[0-9a-f]{32}$/);
+   assert.notEqual(key,before.cards[0].sk);assert.notEqual(tk,before.cards[0].skTest);assert.notEqual(key,tk);
+   assert.equal(await p.locator('#gStreamRotated').textContent(),'Radio key rotated — old links can no longer play the radio. Re-share these new links with every team.');
+   const output=await p.locator('#gRotatedLinks textarea').evaluateAll(es=>es.map(e=>e.value));
+   assert.deepEqual(output,gen.links);
+   assert((await p.locator('#gRotatedLinks').textContent()).includes('Admin card'));
+   const calls=rpc.slice(mark);
+   assert.equal(calls.filter(r=>r.name==='rotate_stream_key'||r.name==='register_cards').length,0);
+   const registered=calls.filter(r=>r.name==='register_stream_key');
+   assert.equal(registered.length,1);
+   assert.equal(registered[0].body.p_pw,'mock-organizer');
+   assert.equal(registered[0].body.p_event,before.cards[0].event);
+   assert.equal(registered[0].body.p_key_hash,hash(key));
+   assert.equal(registered[0].body.p_test_key_hash,hash(tk));
+   assert.equal(registered[0].body.p_expires_at,before.cards[0].skExpires);
+   for(let i=0;i<before.cards.length;i++){
+    assert.deepEqual(Object.assign({},gen.cards[i],{sk:before.cards[i].sk,skTest:before.cards[i].skTest}),before.cards[i]);
+    assert.equal(gen.links[i],before.links[i].replace('&sk='+before.cards[i].sk,'&sk='+key));
+    assert.equal(gen.tests[i],before.tests[i].replace('&sk='+before.cards[i].skTest,'&sk='+tk));
+    for(const link of [before.links[i],gen.links[i],before.tests[i],gen.tests[i]]){
+      const h=params(link);
+      assert.equal(h.get('s'),await p.evaluate(c=>window.__bingo.sig('c|'+c),h.get('c')));
+      assert(!Buffer.from(h.get('c'),'base64url').toString().includes(key));
+    }
+   }
+   assert.equal(params(gen.links[1]).get('at'),before.cards[1].at);
+   for(const old of [before.cards[0].sk,before.cards[0].skTest]){
+    const r=await fetch(mock.url+'/rest/v1/rpc/validate_stream_key',{method:'POST',body:JSON.stringify({p_key:old})});
+    const data=await r.json();assert.equal(data.valid,false);assert.equal(data.reason,'unknown');
+   }
+   assert.equal(B.localStreamKeys.validate(key,mock.streamKeys).valid,true);
+   assert.equal(B.localStreamKeys.validate(tk,mock.streamKeys).valid,true);
+   assert((await p.locator('#gStreamKeyValue').textContent()).includes('•'));
+   await p.locator('[data-gact="copy"][data-i="1"]').click();
+   assert.equal(await p.evaluate(()=>window.__copied[window.__copied.length-1]),gen.links[1]);
+   assert(await p.evaluate(()=>document.documentElement.scrollWidth<=innerWidth),'generator must fit mobile width');
+  });
+
+  await check('old link still verifies but cannot play; new links play with the rotated key',async()=>{
+   mode='normal';requests=[];
+   await go(beforeRotation.links[0]);
+   assert.equal((await state()).tamper,false);
+   assert.equal((await state()).config,beforeRotation.cards[0].sk);
    await play();
    await p.waitForFunction(()=>window.__bingo.radioState().state==='unavailable',null,{timeout:5000});
+   for(const link of [gen.links[0],gen.links[1],gen.tests[0]]){
+    await go(link);assert.equal((await state()).tamper,false);
+    await play();await p.waitForFunction(()=>window.__bingo.radioState().state==='live',null,{timeout:8000});
+   }
+  });
+
+  await check('readable CORS HEAD responses: 200 audio/mpeg and 403 need no validation fallback',async()=>{
+   await go(gen.links[0]);
+   for(const key of [gen.cards[0].sk,'f'.repeat(32),'']){
+    const r=await p.evaluate(async url=>{
+      const res=await fetch(url,{method:'HEAD',mode:'cors',credentials:'omit'});
+      return {status:res.status,type:res.headers.get('content-type'),body:await res.text()};
+    },STREAM+(key?'?key='+key:''));
+    assert.equal(r.status,key===gen.cards[0].sk?200:403);
+    if(r.status===200){assert.equal(r.type,'audio/mpeg');assert.equal(r.body,'')}
+   }
+   const mark=rpc.length;requests=[];
+   await play();await p.waitForFunction(()=>window.__bingo.radioState().state==='live',null,{timeout:8000});
+   await wait(200);
+   assert(requests.some(r=>r.method==='HEAD'));
+   assert.equal(rpc.slice(mark).filter(r=>r.name==='validate_stream_key').length,0);
+   mode='403';await go(gen.links[0]);const mark2=rpc.length;
+   await play();await p.waitForFunction(()=>window.__bingo.radioState().state==='unavailable',null,{timeout:5000});
+   assert.equal(rpc.slice(mark2).filter(r=>r.name==='validate_stream_key').length,0);
+   mode='normal';
+  });
+
+  await check('mocked anonymous rotate_stream_key calls are denied',async()=>{
+   const r=await p.evaluate(async url=>{
+    const res=await fetch(url+'/rest/v1/rpc/rotate_stream_key',{method:'POST',headers:{apikey:'local','Content-Type':'application/json'},
+      body:JSON.stringify({p_event:'Stream Key E2E Event',p_card_id:'ADMIN',p_test:true,p_admin_token:'a'.repeat(32)})});
+    return {status:res.status,data:await res.json()};
+   },mock.url);
+   assert([401,403].includes(r.status));assert.equal(r.data.code,'42501');
+   assert.match(r.data.message,/permission denied/);
+   const client=await p.evaluate(()=>BingoBoard.postRotateStreamKey('Stream Key E2E Event','ADMIN',true,'a'.repeat(32)));
+   assert.equal(client.ok,false);
+   assert.equal(B.localStreamKeys.validate(gen.cards[0].sk,mock.streamKeys).valid,true);
+  });
+
+  await check('locking the generator clears and hides revealed key data',async()=>{
+   await openGenerator();await unlock();
+   await p.locator('#gStreamReveal').click();
+   assert.equal(await p.locator('#gStreamKeyValue').textContent(),gen.cards[0].sk);
+   await p.evaluate(()=>window.__bingo.lockAdmin());
+   assert.equal(await p.locator('#gStreamKey').isVisible(),false);
+   assert.equal(await p.locator('#gStreamKeyValue').textContent(),'');
+   assert.equal(await p.locator('#gRotatedLinks').innerHTML(),'');
   });
 
   const liveKey=gen.cards[0].sk;

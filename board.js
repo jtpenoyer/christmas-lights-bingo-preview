@@ -1012,7 +1012,7 @@ function postRotateStreamKey(event,cardId,test,adminToken){
  var body={p_event:eventName(event),p_card_id:String(cardId||''),p_test:!!test,p_admin_token:String(adminToken||'').toLowerCase()};
  if(p==='supabase')return httpRpc(c.supabaseUrl,c.supabaseAnonKey,'rotate_stream_key',body);
  if(p==='mock')return httpRpc(c.mockUrl,c.supabaseAnonKey||'local','rotate_stream_key',body);
- try{return Promise.resolve(localRotateStreamKey(body))}catch(e){return Promise.resolve({ok:false,status:0,error:String(e&&e.message||e)})}
+ return Promise.resolve({ok:false,status:401,error:'permission denied for function rotate_stream_key'});
 }
 function localValidateStreamKey(key,store){
  var all=store||lsGet(DEMO_STREAM_KEYS,{})||{};
