@@ -110,6 +110,95 @@
   var reconnects = 0;
   var retryTimer = null, watchdogTimer = null, connectTimer = null;
   var currentSrc = '';
+  var listenKey = '';
+  var denied = false;
+  var probeSeq = 0, probeController = null, probeTimer = null, probePending = false;
+
+  function readListenKey() {
+    function find(str) {
+      var params = new URLSearchParams(String(str || '').replace(/^[?#]/, ''));
+      if (params.has('key')) return params.get('key') || '';
+      if (params.has('sk')) return params.get('sk') || '';
+      return null;
+    }
+    var q = find(location.search), h = find(location.hash);
+    var k = q !== null && q !== '' ? q : (h !== null ? h : '');
+    return /^[0-9a-f]{32}$/.test(k) && k.length === 32 ? k : '';
+  }
+  function keyedStreamUrl(base, key) {
+    if (!base || !key) return '';
+    var parts = String(base).split('#'), s = parts[0], qi = s.indexOf('?');
+    if (qi >= 0) {
+      var ps = s.slice(qi + 1).split('&');
+      var kept = ps.filter(function (p) { return p.split('=')[0] !== 'key'; });
+      if (kept.length !== ps.length) {
+        kept = kept.filter(Boolean);
+        s = s.slice(0, qi) + (kept.length ? '?' + kept.join('&') : '');
+      }
+    }
+    var sep = s.indexOf('?') === -1 ? '?' : (s.slice(-1) === '?' || s.slice(-1) === '&' ? '' : '&');
+    return s + sep + 'key=' + encodeURIComponent(key);
+  }
+  function listeningUrl() { return keyedStreamUrl(streamUrl, listenKey); }
+  function unavailable() { return !listenKey || denied; }
+  function cancelProbe() {
+    probeSeq++;
+    if (probeController) { try { probeController.abort(); } catch (e) {} }
+    probeController = null;
+    clearTimeout(probeTimer); probeTimer = null; probePending = false;
+  }
+  function showUnavailable() {
+    setStatus('🔇 Radio Unavailable', 'unavailable');
+    setButton();
+    updateDiag();
+  }
+  /* HEAD runs in parallel so audio.play() remains synchronous with the tap.
+     401/403 are terminal. Network failures and 5xx keep the reconnect behavior. */
+  function checkAccess() {
+    if (!wanted || !listenKey || !streamUrl || probePending || typeof fetch !== 'function') return;
+    var id = ++probeSeq, key = listenKey;
+    probePending = true;
+    probeController = typeof AbortController !== 'undefined' ? new AbortController() : null;
+    var opts = { method: 'HEAD', mode: 'cors', cache: 'no-store', credentials: 'omit', referrerPolicy: 'no-referrer' };
+    if (probeController) opts.signal = probeController.signal;
+    function deny() {
+      if (id !== probeSeq || !wanted) return;
+      stopListening('Unavailable');
+      denied = true;
+      showUnavailable();
+      logEvent('listening key rejected');
+    }
+    function done() {
+      if (id !== probeSeq) return;
+      clearTimeout(probeTimer); probeTimer = null;
+      probePending = false; probeController = null;
+    }
+    function fallback() {
+      if (id !== probeSeq) return;
+      return loadRadioConfig().then(function (c) {
+        if (id !== probeSeq || !c) return;
+        var base = c.mockUrl || ((c.provider === 'supabase' || !c.provider) ? c.supabaseUrl : '');
+        if (!base) return;
+        var anon = c.supabaseAnonKey || 'local';
+        return fetch(String(base).replace(/\/$/, '') + '/rest/v1/rpc/validate_stream_key', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json', apikey: anon, Authorization: 'Bearer ' + anon },
+          body: JSON.stringify({ p_key: key })
+        }).then(function (r) { return r.ok ? r.json() : null; }).then(function (d) {
+          if (d && d.valid === false && ['unknown', 'expired', 'revoked', 'malformed'].indexOf(d.reason) >= 0) deny();
+        });
+      }).catch(function () {});
+    }
+    probeTimer = setTimeout(function () { if (id === probeSeq) cancelProbe(); }, 5000);
+    Promise.resolve().then(function () {
+      if (id !== probeSeq) return null;
+      return fetch(listeningUrl(), opts);
+    }).then(function (res) {
+      if (!res || id !== probeSeq) return;
+      if (res.status === 401 || res.status === 403) { deny(); return; }
+      if (res.status === 405 || res.status === 501) return fallback();
+    }, function () { return fallback(); }).then(done, done);
+  }
 
   // ---------- helpers ----------
   function lsGet(k) { try { return localStorage.getItem(k) || ''; } catch (e) { return ''; } }
@@ -144,7 +233,10 @@
   }
 
   function setButton() {
-    if (!streamUrl) {
+    if (unavailable()) {
+      btn.disabled = true; btn.classList.remove('is-playing');
+      btn.innerHTML = '🔇<br>Radio Unavailable'; btn.setAttribute('aria-label', 'Radio Unavailable');
+    } else if (!streamUrl) {
       btn.disabled = true; btn.classList.remove('is-playing');
       btn.innerHTML = '▶<br>Enter Stream URL'; btn.setAttribute('aria-label', 'Enter stream URL');
     } else if (wanted) {
@@ -273,6 +365,7 @@
   function connect(bust) {
     clearTimers();
     if (!wanted || !streamUrl) return;
+    if (unavailable()) { stopListening('Unavailable'); showUnavailable(); return; }
     if (navigator.onLine === false) {
       setStatus('🔇 Radio Offline', 'offline');
       // wait for the "online" event, but keep a slow retry as a safety net
@@ -280,7 +373,7 @@
       return;
     }
     setStatus(reconnects > 0 && attempt >= 0 && bust ? '🔈 Radio Reconnecting…' : '🔈 Radio Connecting…', bust ? 'reconnecting' : 'connecting');
-    currentSrc = bust ? cacheBust(streamUrl) : streamUrl;
+    currentSrc = bust ? cacheBust(listeningUrl()) : listeningUrl();
     try { audio.pause(); } catch (e) {}
     audio.src = currentSrc;
     audio.load();
@@ -303,6 +396,7 @@
       connectTimer = null;
       if (wanted && !isLive) scheduleReconnect('connect timeout');
     }, CONNECT_TIMEOUT_MS);
+    checkAccess();
   }
 
   function scheduleReconnect(reason) {
@@ -322,9 +416,11 @@
       updateDiag();
       connect(true);
     }, delay);
+    checkAccess();
   }
 
   function startListening() {
+    if (unavailable()) { showUnavailable(); return; }
     if (!streamUrl) { showSetup('Enter the https stream URL first.'); return; }
     if (wanted && (isLive || retryTimer || connectTimer)) return;
     wanted = true;
@@ -336,6 +432,7 @@
   }
 
   function stopListening(label) {
+    cancelProbe();
     wanted = false;
     isLive = false;
     clearTimers();
@@ -343,7 +440,8 @@
     // Fully drop the connection so the live stream doesn't buffer in the background.
     audio.removeAttribute('src');
     try { audio.load(); } catch (e) {}
-    setStatus('🔇 Radio Off', label === 'Paused' || !label ? 'paused' : 'ready');
+    if (unavailable()) setStatus('🔇 Radio Unavailable', 'unavailable');
+    else setStatus('🔇 Radio Off', label === 'Paused' || !label ? 'paused' : 'ready');
     setPlaybackState('paused');
     logEvent('user pause');
     setButton();
@@ -472,7 +570,9 @@
     reconnects = 0; attempt = 0;
     audio.removeAttribute('src'); currentSrc = '';
     setup.hidden = true;
-    setStatus('🔇 Radio Off', 'ready');
+    denied = false;
+    if (unavailable()) setStatus('🔇 Radio Unavailable', 'unavailable');
+    else setStatus('🔇 Radio Off', 'ready');
     updateDiag(); setButton();
     try {
       var q = new URL(location.href); q.searchParams.set('stream', u);
@@ -500,11 +600,21 @@
     if (streamUrl && location.protocol === 'https:' && streamUrl.indexOf('http:') === 0) {
       showSetup('Warning: this page is HTTPS but the stream is HTTP; browsers block mixed content. Use an https:// stream URL.', true);
     }
+    listenKey = readListenKey();
     setupMediaSession();
-    setStatus('🔇 Radio Off', 'ready');
+    if (unavailable()) setStatus('🔇 Radio Unavailable', 'unavailable');
+    else setStatus('🔇 Radio Off', 'ready');
     updateDiag(); setButton();
     logEvent('loaded');
   })();
+  window.addEventListener('hashchange', function () {
+    var next = readListenKey();
+    if (next === listenKey) return;
+    stopListening('Paused');
+    listenKey = next; denied = false;
+    if (unavailable()) showUnavailable();
+    else { setStatus('🔇 Radio Off', 'ready'); setButton(); }
+  });
 
   // Small read-only hook for automated testing.
   window.__clbRadio = {
