@@ -9,6 +9,7 @@ let VERIFY_URL_FOR_SHOT='';
 const runBoard=require('/workspace/christmas-bingo/tests/board.test.js');
 await runBoard((name,pass,err)=>ok('LB unit: '+name,pass,err));
 await require('/workspace/christmas-bingo/tests/packs.test.js')((name,pass,err)=>ok('Pack unit: '+name,pass,err));
+await require('/workspace/christmas-bingo/tests/stream-key.test.js')((name,pass,err)=>ok('Stream key unit: '+name,pass,err));
 const createBoardMock=require('/workspace/christmas-bingo/tests/board-mock.js');
 const mock=await createBoardMock();
 const ev='2026 Penoyer Family Christmas Lights';
@@ -1439,7 +1440,7 @@ for(const [n,w,h] of headerVps){
     return {problems,boxes};
   });
   let ctx,p;
-  const cardLink=links[1];
+  const cardLink=links[1]+'&sk=0123456789abcdef0123456789abcdef';
   const enc=encodeURIComponent(STREAM);
 
   // generator optional stream field adds &stream= to card links
@@ -1461,7 +1462,7 @@ for(const [n,w,h] of headerVps){
   await p.evaluate(()=>{window.__radioNode=document.querySelector('#radioAudio')});
   let ai=await audioInfo(p);
   ok('RADIO: <audio id=radioAudio> is mounted once at the top level, outside the card / flip DOM',ai.count===1&&ai.outsideCard,JSON.stringify(ai));
-  ok('RADIO: ?stream= query param configures the stream',ai.st.url===STREAM,JSON.stringify(ai.st));
+  ok('RADIO: ?stream= query param configures the stream',ai.st.url===STREAM+'?key=0123456789abcdef0123456789abcdef',JSON.stringify(ai.st));
   ok('RADIO front: pill shows 🔇 when radio is off',ai.pill.visible&&/🔇/.test(ai.pill.text)&&/Radio Off/.test(ai.pill.text)&&ai.pill.state==='off'&&/off/i.test(ai.pill.label)&&ai.paused,JSON.stringify(ai.pill));
   let hc=await headerCheck(p);
   ok('RADIO front 390x844: sync pill + radio pill + Info do not overlap, clip or get covered',hc.problems.length===0,JSON.stringify(hc));
@@ -1530,14 +1531,14 @@ for(const [n,w,h] of headerVps){
   // hash param stream
   ({ctx,p}=await mk(390,844));await serveAudio(ctx);
   await p.goto(cardLink+'&stream='+enc);await p.waitForTimeout(800);await dismissHelp(p);
-  ok('RADIO: &stream= hash param configures the stream',(await audioInfo(p)).st.url===STREAM,JSON.stringify((await audioInfo(p)).st));
+  ok('RADIO: &stream= hash param configures the stream',(await audioInfo(p)).st.url===STREAM+'?key=0123456789abcdef0123456789abcdef',JSON.stringify((await audioInfo(p)).st));
   await ctx.close();
 
   // saved stream from radio.html (same localStorage key) is reused when no param
   ({ctx,p}=await mk(390,844));await serveAudio(ctx);
   await p.goto(BASE);await p.evaluate(u=>localStorage.setItem('clbRadioStreamUrl',u),STREAM);
   await p.goto(cardLink);await p.waitForTimeout(800);await dismissHelp(p);
-  ok('RADIO: falls back to the stream saved by radio.html (clbRadioStreamUrl)',(await audioInfo(p)).st.url===STREAM,JSON.stringify((await audioInfo(p)).st));
+  ok('RADIO: falls back to the stream saved by radio.html (clbRadioStreamUrl)',(await audioInfo(p)).st.url===STREAM+'?key=0123456789abcdef0123456789abcdef',JSON.stringify((await audioInfo(p)).st));
   await ctx.close();
 
   // no stream configured
@@ -1629,7 +1630,7 @@ for(const [n,w,h] of headerVps){
 
   // card sync pills + radio pill on the card (demo)
   ({ctx,p}=await mk(390,844));
-  await p.goto(links[1]);await p.waitForTimeout(900);await dismissHelp(p);
+  await p.goto(links[1]+'&sk=0123456789abcdef0123456789abcdef');await p.waitForTimeout(900);await dismissHelp(p);
   let s1=await pillInfo(p,'#syncHealth','.shdot');
   let r1=await pillInfo(p,'#radioPill','.rpdot');
   ok('STATUS front sync pill: "Card Live" with a single green CSS dot and no circle emoji',s1.text==='Card Live'&&s1.dot===PAL.green&&s1.dots===1&&noCircles(s1),JSON.stringify(s1));
@@ -1721,7 +1722,7 @@ for(const [n,w,h] of headerVps){
     const rate=8000,n=rate*90,buf=Buffer.alloc(44+n*2);buf.write('RIFF',0);buf.writeUInt32LE(36+n*2,4);buf.write('WAVE',8);buf.write('fmt ',12);buf.writeUInt32LE(16,16);buf.writeUInt16LE(1,20);buf.writeUInt16LE(1,22);buf.writeUInt32LE(rate,24);buf.writeUInt32LE(rate*2,28);buf.writeUInt16LE(2,32);buf.writeUInt16LE(16,34);buf.write('data',36);buf.writeUInt32LE(n*2,40);
     ({ctx,p}=await mk(390,844));
     await ctx.route('**/__status_stream.wav*',route=>route.fulfill({status:200,contentType:'audio/wav',body:buf}));
-    await p.goto(links[1]+'&stream='+encodeURIComponent('http://localhost:8765/__status_stream.wav'));await p.waitForTimeout(900);await dismissHelp(p);
+    await p.goto(links[1]+'&sk=0123456789abcdef0123456789abcdef&stream='+encodeURIComponent('http://localhost:8765/__status_stream.wav'));await p.waitForTimeout(900);await dismissHelp(p);
     await p.locator('#btnInfo').tap();await p.waitForTimeout(900);
     await p.locator('#btnRadioToggle').tap();
     await p.waitForFunction(()=>window.__bingo.radioState().state==='live',null,{timeout:8000}).catch(()=>{});
@@ -1732,7 +1733,7 @@ for(const [n,w,h] of headerVps){
     await ctx.close();
     ({ctx,p}=await mk(390,844));
     await ctx.route('**/__status_missing.wav*',route=>route.fulfill({status:404,contentType:'text/plain',body:'nope'}));
-    await p.goto(links[1]+'&stream='+encodeURIComponent('http://localhost:8765/__status_missing.wav'));await p.waitForTimeout(900);await dismissHelp(p);
+    await p.goto(links[1]+'&sk=0123456789abcdef0123456789abcdef&stream='+encodeURIComponent('http://localhost:8765/__status_missing.wav'));await p.waitForTimeout(900);await dismissHelp(p);
     await p.locator('#btnInfo').tap();await p.waitForTimeout(900);
     await p.locator('#btnRadioToggle').tap();
     await p.waitForFunction(()=>window.__bingo.radioState().state==='reconnecting',null,{timeout:20000}).catch(()=>{});
@@ -1878,8 +1879,8 @@ for(const [n,w,h] of headerVps){
 {
   const fs=require('fs');
   let radioUrl='http://localhost:8765/radio.html';
-  const localRadio=fs.existsSync('/workspace/christmas-bingo/radio.html');
-  if(!localRadio){fs.mkdirSync('/tmp/radio-status',{recursive:true});fs.writeFileSync('/tmp/radio-status/radio.html',require('child_process').execSync('git -C /workspace/christmas-bingo show preview-m3:radio.html'));}
+  const localRadio=!process.env.BINGO_RADIO_TEST_FILE&&fs.existsSync('/workspace/christmas-bingo/radio.html');
+  if(!localRadio){fs.mkdirSync('/tmp/radio-status',{recursive:true});fs.writeFileSync('/tmp/radio-status/radio.html',process.env.BINGO_RADIO_TEST_FILE?fs.readFileSync(process.env.BINGO_RADIO_TEST_FILE):require('child_process').execSync('git -C /workspace/christmas-bingo show preview-m3:radio.html'));}
   const rate=8000,n=rate*120,buf=Buffer.alloc(44+n*2);buf.write('RIFF',0);buf.writeUInt32LE(36+n*2,4);buf.write('WAVE',8);buf.write('fmt ',12);buf.writeUInt32LE(16,16);buf.writeUInt16LE(1,20);buf.writeUInt16LE(1,22);buf.writeUInt32LE(rate,24);buf.writeUInt32LE(rate*2,28);buf.writeUInt16LE(2,32);buf.writeUInt16LE(16,34);buf.write('data',36);buf.writeUInt32LE(n*2,40);
   const readStatus=pg=>pg.evaluate(()=>{const s=document.querySelector('#status');return {text:document.querySelector('#statusText').textContent,cls:s.className,dot:getComputedStyle(s.querySelector('.dot')).backgroundColor,dots:s.querySelectorAll('.dot').length}});
   const open=async(stream,fail)=>{
@@ -1888,7 +1889,7 @@ for(const [n,w,h] of headerVps){
     await c.route('**/__radio_ok.wav*',route=>route.fulfill({status:200,contentType:'audio/wav',body:buf}));
     await c.route('**/__radio_bad.wav*',route=>route.fulfill({status:404,contentType:'text/plain',body:'no'}));
     const pg=await c.newPage();
-    await pg.goto(radioUrl+(stream?'?stream='+encodeURIComponent(stream):''));await pg.waitForTimeout(500);
+    await pg.goto(radioUrl+'?key=0123456789abcdef0123456789abcdef'+(stream?'&stream='+encodeURIComponent(stream):''));await pg.waitForTimeout(500);
     return {c,pg};
   };
   let m=await open('');
@@ -1978,6 +1979,7 @@ for(const [n,w,h] of headerVps){
 
 await require('/workspace/christmas-bingo/tests/battery-e2e.js')({b,ok,BASE,createBoardMock});
 await require('/workspace/christmas-bingo/tests/now-playing-e2e.js')({b,ok,BASE,createBoardMock});
+await require('/workspace/christmas-bingo/tests/stream-key-e2e.js')({b,ok,BASE,createBoardMock});
 
 
 await b.close();

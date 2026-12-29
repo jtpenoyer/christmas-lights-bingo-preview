@@ -12,6 +12,7 @@ function readBody(req){return new Promise(resolve=>{let raw='';req.on('data',c=>
 
 function createBoardMock(opts){
   const store=B.makeStore();
+  const streamKeys={};
   const port=(opts&&opts.port)||0;
   const server=http.createServer((req,res)=>{
     const url=new URL(req.url,'http://127.0.0.1');
@@ -60,6 +61,14 @@ function createBoardMock(opts){
           if(name==='wipe_all'){
             const r=store.wipeAll();
             return send(200,JSON.stringify(r.removed||0),'application/json');
+          }
+          if(name==='register_stream_key'||name==='rotate_stream_key'||name==='validate_stream_key'){
+            let sr;
+            if(name==='register_stream_key')sr=B.localStreamKeys.register(body,streamKeys);
+            else if(name==='validate_stream_key')sr={ok:true,status:200,data:B.localStreamKeys.validate(body.p_key,streamKeys)};
+            else sr=B.localStreamKeys.rotate(body,streamKeys,store._rows);
+            if(!sr.ok)return send(sr.status||400,{message:sr.error||'rejected'});
+            return send(200,JSON.stringify(sr.data),'application/json');
           }
           if(name==='trigger_skip_to_finale'){
             const r=store.triggerSkip(body.p_event||'',body.p_card_id||'',!!body.p_test,body.p_admin_token||'',body.p_device_id||null);
@@ -114,7 +123,7 @@ function createBoardMock(opts){
   return new Promise(resolve=>{
     server.listen(port,'127.0.0.1',()=>{
       const addr=server.address();
-      resolve({server,port:addr.port,url:'http://127.0.0.1:'+addr.port,store,close:()=>new Promise(r=>server.close(r))});
+      resolve({server,streamKeys,port:addr.port,url:'http://127.0.0.1:'+addr.port,store,close:()=>new Promise(r=>server.close(r))});
     });
   });
 }

@@ -57,6 +57,94 @@ function wordCountInPool(pack,pool){return (pool||[]).filter(function(x){return 
 
 function normalizeStreamUrl(raw){var s=String(raw||'').trim();if(!s)return '';try{var u=new URL(s);if(u.protocol==='https:'||u.protocol==='http:')return u.href}catch(e){}return ''}
 function paramFrom(str,sep,key){var out='';String(str||'').split(sep).forEach(function(p){if(p.indexOf(key+'=')===0){try{out=decodeURIComponent(p.slice(key.length+1).replace(/\+/g,'%20'))}catch(e){out=p.slice(key.length+1)}}});return out}
+function isStreamKey(k){return typeof k==='string'&&k.length===32&&/^[0-9a-f]{32}$/.test(k)}
+function generateStreamKey(){
+ var c=typeof crypto!=='undefined'?crypto:root.crypto;
+ if(!c||typeof c.getRandomValues!=='function')throw new Error('Secure random generator unavailable');
+ var a=new Uint8Array(16),s='';c.getRandomValues(a);
+ for(var i=0;i<a.length;i++)s+=(a[i]<16?'0':'')+a[i].toString(16);
+ return s;
+}
+function streamUrlWithKey(base,key){
+ if(!base||!isStreamKey(key))return '';
+ var s=String(base).split('#')[0],qi=s.indexOf('?');
+ if(qi>=0){
+   var parts=s.slice(qi+1).split('&');
+   var kept=parts.filter(function(p){return p.split('=')[0]!=='key'});
+   if(kept.length!==parts.length){
+     kept=kept.filter(Boolean);
+     s=s.slice(0,qi)+(kept.length?'?'+kept.join('&'):'');
+   }
+ }
+ var sep=s.indexOf('?')===-1?'?':(s.slice(-1)==='?'||s.slice(-1)==='&'?'':'&');
+ return s+sep+'key='+encodeURIComponent(key);
+}
+function streamKeyExpiry(lockTime,now){
+ var lock=(lockTime==null||lockTime==='')?(now==null?Date.now():+now):(typeof lockTime==='number'?lockTime:+new Date(lockTime));
+ if(!isFinite(lock))return '';
+ return new Date(lock+6*3600*1000).toISOString();
+}
+function streamLinkKey(loc,standalone){
+ loc=loc||(typeof location!=='undefined'?location:null);
+ if(!loc)return '';
+ function find(str){
+   var names=standalone?['key','sk']:['sk'];
+   for(var n=0;n<names.length;n++){
+     var found=null;
+     String(str||'').replace(/^[?#]/,'').split('&').forEach(function(p){
+       var i=p.indexOf('=');
+       if(i>0&&p.slice(0,i)===names[n]){try{found=decodeURIComponent(p.slice(i+1))}catch(e){found='invalid'}}
+     });
+     if(found!==null)return found;
+   }
+   return null;
+ }
+ var hashVal=find(loc.hash||''),queryVal=find(loc.search||'');
+ if(standalone&&queryVal!==null)return queryVal;
+ return hashVal!==null?hashVal:(queryVal!==null?queryVal:'');
+}
+
+/* Audio elements do not expose HTTP status. A parallel HEAD probe preserves
+   synchronous audio.play() during the user's tap, which iOS Safari requires.
+   Only 401/403 stop playback. No response or a 5xx leaves reconnection active.
+   If CORS prevents reading the stream response, ask Supabase whether the key
+   itself is still valid. */
+function createStreamProbe(){
+ var seq=0,controller=null,timer=null,pending=null;
+ function cancel(){seq++;if(controller){try{controller.abort()}catch(e){}}controller=null;clearTimeout(timer);timer=null;pending=null}
+ function check(url,key,validate,onDenied){
+   if(pending&&pending.url===url)return pending.promise;
+   cancel();
+   var id=seq,ctl=null;
+   if(typeof AbortController!=='undefined'){ctl=new AbortController();controller=ctl}
+   var entry={url:url,promise:null};
+   pending=entry;
+   function denied(){if(id===seq){pending=null;onDenied()}}
+   function finish(){if(id===seq){clearTimeout(timer);timer=null;pending=null;controller=null}}
+   if(typeof fetch!=='function'){pending=null;return Promise.resolve()}
+   timer=setTimeout(function(){if(id===seq)cancel()},5000);
+   var opts={method:'HEAD',mode:'cors',cache:'no-store',credentials:'omit',referrerPolicy:'no-referrer'};
+   if(ctl)opts.signal=ctl.signal;
+   function fallback(){
+      if(id!==seq||!validate)return;
+      return Promise.resolve().then(function(){return validate(key)}).then(function(r){
+        if(id!==seq||!r||!r.ok||!r.data)return;
+        var d=r.data;
+        if(d.valid===false&&['expired','revoked','malformed','unknown'].indexOf(d.reason)>=0)denied();
+      }).catch(function(){});
+   }
+   entry.promise=Promise.resolve().then(function(){
+      if(id!==seq)return null;
+      return fetch(url,opts);
+   }).then(function(res){
+      if(!res||id!==seq)return;
+      if(res.status===401||res.status===403){denied();return}
+      if(res.status===405||res.status===501)return fallback();
+   },function(){return fallback()}).then(finish,finish);
+   return entry.promise;
+ }
+ return {check:check,cancel:cancel};
+}
 function splitIds(v){if(Array.isArray(v))return v.map(String).map(function(s){return s.trim()}).filter(Boolean);return String(v||'').split(',').map(function(s){return s.trim()}).filter(Boolean)}
 
 /* event_config: the single boundary for event/session configuration.
@@ -72,6 +160,8 @@ function createEventConfig(input){
   var addonIds=splitIds(input.addon_ids).filter(function(id){if(!ADDONS[id]){errors.push('unknown addon '+id);return false}return true});
   var maxCards=input.max_cards==null||input.max_cards===''?DEFAULT_MAX_CARDS:Number(input.max_cards);
   if(!isFinite(maxCards)||maxCards<1||Math.floor(maxCards)!==maxCards){errors.push('max_cards must be a positive integer');maxCards=DEFAULT_MAX_CARDS}
+  var streamKey=input.stream_key==null?'':String(input.stream_key);
+  if(streamKey&&!isStreamKey(streamKey)){errors.push('stream_key must be 32 lowercase hex characters');streamKey=''}
   var stream=input.stream_url==null?'':String(input.stream_url).trim();
   if(stream&&!normalizeStreamUrl(stream)){errors.push('stream_url must be http(s)');stream=''}
   else stream=normalizeStreamUrl(stream);
@@ -86,6 +176,7 @@ function createEventConfig(input){
     addon_ids:addonIds,
     max_cards:maxCards,
     stream_url:stream,
+    stream_key:streamKey,
     admin_token:tok,
     admin_controls:controls,
     valid:errors.length===0,
@@ -110,6 +201,7 @@ function resolveEventConfig(input,env){
   var ad=q('addons')||q('addon_ids');if(ad)merged.addon_ids=ad;
   var mc=q('max_cards');if(mc)merged.max_cards=mc;
   var at=q('at');if(at)merged.admin_token=at;
+  var sk=streamLinkKey(loc,false);if(sk)merged.stream_key=sk;
   var cfg=createEventConfig(merged);
   var fromLink=normalizeStreamUrl(q('stream'));
   var saved='';try{var ls=env.localStorage||(typeof localStorage!=='undefined'?localStorage:null);saved=ls?normalizeStreamUrl(ls.getItem(RADIO_LS_KEY)||''):''}catch(e){}
@@ -172,6 +264,7 @@ var api={DEFAULT_PACK:DEFAULT_PACK,DEFAULT_MAX_CARDS:DEFAULT_MAX_CARDS,RADIO_LS_
   registerCardPack:registerCardPack,registerAddonPack:registerAddonPack,getCardPack:getCardPack,listCardPacks:listCardPacks,
   getAddonPack:getAddonPack,listAddonPacks:listAddonPacks,resolvePackCopy:resolvePackCopy,searchAddonPacks:searchAddonPacks,
   resolveItemPool:resolveItemPool,isWordItemIn:isWordItemIn,wordCountInPool:wordCountInPool,
+  isStreamKey:isStreamKey,generateStreamKey:generateStreamKey,streamUrlWithKey:streamUrlWithKey,streamKeyExpiry:streamKeyExpiry,streamLinkKey:streamLinkKey,createStreamProbe:createStreamProbe,
   createEventConfig:createEventConfig,resolveEventConfig:resolveEventConfig,exceedsMaxCards:exceedsMaxCards,normalizeStreamUrl:normalizeStreamUrl,activePackId:activePackId};
 root.CardPacks=api;
 if(typeof module!=='undefined'&&module.exports)module.exports=api;
