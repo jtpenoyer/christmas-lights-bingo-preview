@@ -1128,8 +1128,8 @@ for(const [n,w,h] of headerVps){
     const live=await B.fetchEventControlStatus(ev,false);
     return {before:before.data,t:t.data,after:after.data,live:live.data};
   },genCardsM3);
-  const cols='event,event_key,request_id,skip_to_finale,skip_to_finale_at,skip_to_finale_seq,test,triggered_at,updated_at';
-  ok('M3 status: event_control_status exposes exactly the 9 aligned public columns',!!st.after&&Object.keys(st.after).sort().join(',')===cols&&Object.keys(st.before).sort().join(',')===cols,JSON.stringify(st.after&&Object.keys(st.after).sort()));
+  const cols='event,event_key,game_started,game_started_at,request_id,skip_to_finale,skip_to_finale_at,skip_to_finale_seq,start_gate_enabled,start_request_id,start_seq,test,triggered_at,updated_at';
+  ok('M3 status: event_control_status exposes exactly the aligned public columns (9 original + 5 starting gun)',!!st.after&&Object.keys(st.after).sort().join(',')===cols&&Object.keys(st.before).sort().join(',')===cols,JSON.stringify(st.after&&Object.keys(st.after).sort()));
   ok('M3 status: before trigger skip_to_finale=false and request_id/triggered_at are null',st.before.skip_to_finale===false&&st.before.request_id===null&&st.before.triggered_at===null,JSON.stringify(st.before));
   ok('M3 status: after trigger skip_to_finale=true, triggered_at=skip_to_finale_at, request_id=<event_key>:test:<seq>',st.after.skip_to_finale===true&&st.after.triggered_at===st.after.skip_to_finale_at&&st.after.request_id===st.after.event_key+':test:'+st.after.skip_to_finale_seq&&st.t.request_id===st.after.request_id,JSON.stringify({after:st.after,t:st.t}));
   ok('M3 status: live row stays untriggered when only the test admin card triggers',st.live&&st.live.skip_to_finale===false&&st.live.request_id===null,JSON.stringify(st.live));
@@ -1980,6 +1980,8 @@ for(const [n,w,h] of headerVps){
 await require('/workspace/christmas-bingo/tests/battery-e2e.js')({b,ok,BASE,createBoardMock});
 await require('/workspace/christmas-bingo/tests/now-playing-e2e.js')({b,ok,BASE,createBoardMock});
 await require('/workspace/christmas-bingo/tests/stream-key-e2e.js')({b,ok,BASE,createBoardMock});
+await require('/workspace/christmas-bingo/tests/starting-gun.test.js')((name,pass,err)=>ok('Start gun unit: '+name,pass,err));
+await require('/workspace/christmas-bingo/tests/starting-gun-e2e.js')({b,ok,BASE,createBoardMock});
 
 
 await b.close();

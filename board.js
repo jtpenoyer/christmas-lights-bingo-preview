@@ -311,7 +311,9 @@ function makeStore(seed){
     },
     controls:function(){return controlsOf(rows)},
     controlStatus:function(event,test){return listControlStatus(rows,event,test)},
-    triggerSkip:function(event,cardId,test,token,deviceId){return triggerSkipLocal(rows,event,cardId,test,token,deviceId)}
+    triggerSkip:function(event,cardId,test,token,deviceId){return triggerSkipLocal(rows,event,cardId,test,token,deviceId)},
+    triggerStart:function(event,cardId,test,token,deviceId){return triggerStartLocal(rows,event,cardId,test,token,deviceId)},
+    cardContents:function(event,cardId,test,wt){return getCardContentsLocal(rows,event,cardId,test,wt)}
   };
 }
 
@@ -352,13 +354,46 @@ function registerControls(rows,payload,ev,ek,validateOnly){
   for(i=cs.length-1;i>=0;i--)if(cs[i].eventKey===ek)cs.splice(i,1);
   if(adminId){
     var tok2=String(payload.adminToken||'').trim().toLowerCase(),tokT2=String(payload.adminTokenTest||'').trim().toLowerCase();
-    cs.push({eventKey:ek,test:false,event:ev,adminCardId:adminId,adminTokenHash:sha256HexLocal(tok2),skipAt:null,seq:0,device:null,updatedAt:new Date().toISOString()});
-    cs.push({eventKey:ek,test:true,event:ev,adminCardId:adminId,adminTokenHash:sha256HexLocal(tokT2),skipAt:null,seq:0,device:null,updatedAt:new Date().toISOString()});
+    var gate=payload.startGate===true;
+    cs.push({eventKey:ek,test:false,event:ev,adminCardId:adminId,adminTokenHash:sha256HexLocal(tok2),skipAt:null,seq:0,device:null,updatedAt:new Date().toISOString(),gate:gate,startedAt:null,startSeq:0});
+    cs.push({eventKey:ek,test:true,event:ev,adminCardId:adminId,adminTokenHash:sha256HexLocal(tokT2),skipAt:null,seq:0,device:null,updatedAt:new Date().toISOString(),gate:gate,startedAt:null,startSeq:0});
   }
   return null;
 }
 function controlRequestId(c){return c.skipAt?(c.eventKey+':'+(c.test?'test':'live')+':'+String(c.seq)):null}
-function controlStatusRow(c){return {event_key:c.eventKey,test:!!c.test,event:c.event,skip_to_finale:!!c.skipAt,request_id:controlRequestId(c),triggered_at:c.skipAt,skip_to_finale_at:c.skipAt,skip_to_finale_seq:c.seq,updated_at:c.updatedAt}}
+function startRequestId(c){return c.startedAt?(c.eventKey+':'+(c.test?'test':'live')+':start:'+String(c.startSeq||0)):null}
+function controlStatusRow(c){return {event_key:c.eventKey,test:!!c.test,event:c.event,skip_to_finale:!!c.skipAt,request_id:controlRequestId(c),triggered_at:c.skipAt,skip_to_finale_at:c.skipAt,skip_to_finale_seq:c.seq,updated_at:c.updatedAt,
+  start_gate_enabled:!!c.gate,game_started:!c.gate||!!c.startedAt,game_started_at:c.startedAt||null,start_seq:c.startSeq||0,start_request_id:startRequestId(c)}}
+/* Starting gun helpers shared by the local store (demo + mock). */
+function controlFor(rows,ek,test){var cs=controlsOf(rows),i;for(i=0;i<cs.length;i++)if(cs[i].eventKey===ek&&!!cs[i].test===!!test)return cs[i];return null}
+function gameStartedLocal(rows,ek,test){var c=controlFor(rows,ek,test);return !c||!c.gate||!!c.startedAt}
+function gameStartedFromStatus(row){
+  /* No status row (no controls, no now-playing) means the event predates the gate or has no admin card: started. */
+  if(!row)return true;
+  if(typeof row.game_started==='boolean')return row.game_started;
+  return !row.start_gate_enabled||!!row.game_started_at;
+}
+function triggerStartLocal(rows,event,cardId,test,token,deviceId){
+  var ev=clipEvent(event),tok=String(token||'').trim().toLowerCase();
+  var deny={ok:false,status:401,error:'not authorized'};
+  if(!ev||!ID_RE.test(String(cardId||''))||!WT_RE.test(tok))return deny;
+  var r=controlFor(rows,eventKey(ev),test);
+  if(!r||r.adminCardId!==String(cardId)||r.adminTokenHash!==sha256HexLocal(tok))return deny;
+  function out(already){return {ok:true,status:200,data:{started:true,already_started:already,game_started_at:r.startedAt||null,start_seq:r.startSeq||0,start_request_id:startRequestId(r)}}}
+  if(!r.gate||r.startedAt)return out(true);
+  r.startedAt=new Date().toISOString();r.startSeq=(r.startSeq||0)+1;r.startDevice=deviceId?String(deviceId).slice(0,80):null;r.updatedAt=r.startedAt;
+  return out(false);
+}
+function getCardContentsLocal(rows,event,cardId,test,wt){
+  var ev=clipEvent(event),ek=eventKey(ev),ri=findRow(rows,ek,String(cardId||''),!!test),row=ri>=0?rows[ri]:null;
+  if(!WT_RE.test(String(wt||'').toLowerCase()))return {ok:false,status:401,error:'bad write token'};
+  if(!row||!row.registered)return {ok:false,status:401,error:'not registered'};
+  if(row.wt!==String(wt).toLowerCase())return {ok:false,status:401,error:'not your card'};
+  if(!gameStartedLocal(rows,ek,test))return {ok:true,status:200,data:{started:false}};
+  var items=Array.isArray(row.cardContents)?row.cardContents:(Array.isArray(row.items)?row.items:null);
+  return {ok:true,status:200,data:{started:true,card_id:row.id,free:row.free!==false,items:items?items.slice():null}};
+}
+function notStarted(){return {ok:false,status:400,error:'game_not_started',code:'P0001'}}
 function listControlStatus(rows,event,test){
   var cs=controlsOf(rows);
   return cs.filter(function(c){return (event==null||c.eventKey===eventKey(event))&&(test==null||!!c.test===!!test)}).map(controlStatusRow);
@@ -397,7 +432,7 @@ function registerCards(rows,payload){
         locked:false,lockMs:null,updatedMs:0,theme:clipTheme(c.theme||''),
         test:!!test,wt:token,orgKeyHash:org,registeredAt:now,receivedAt:null,
         writeWindowStart:null,writesInWindow:0,registered:true,
-        free:free,items:items?items.slice():null,
+        free:free,items:items?items.slice():null,cardContents:items?items.slice():null,
         cellMarks:defaultCellMarks(free),cellTs:defaultCellTs(0),
         stateRev:0,primaryDeviceId:null,triviaDeviceId:null,triviaUntilMs:null
       };
@@ -416,6 +451,7 @@ function applyReport(rows,payload,wt){
   var idx=findRow(rows,ek,id,test),existing=idx>=0?rows[idx]:null;
   if(!existing)return {ok:false,status:403,error:'not registered'};
   if(existing.wt!==wt)return {ok:false,status:403,error:'not your card'};
+  if(!gameStartedLocal(rows,ek,test))return notStarted();
   var now=Date.now(),lockMs=payload.locked?secMs(payload.lockMs):null,updated=secMs(payload.updatedMs||now);
   if(payload.locked){
     if(!(lockMs>0))return {ok:false,status:400,error:'bad lock time'};
@@ -473,6 +509,7 @@ function resetCard(rows,payload,orgKey,pw){
   if(!admin){
     if(!row.orgKeyHash||!orgKey||row.orgKeyHash!==orgKey)return {ok:false,status:403,error:'bad organizer code'};
   }
+  if(!gameStartedLocal(rows,ek,test))return notStarted();
   var now=Date.now();
   var free=row.free!==false;
   row.locked=false;row.lockMs=null;row.receivedAt=now;
@@ -533,6 +570,7 @@ function syncCard(rows,payload,wt){
   var idx=findRow(rows,ek,id,test),existing=idx>=0?rows[idx]:null;
   if(!existing)return {ok:false,status:403,error:'not registered'};
   if(existing.wt!==wt)return {ok:false,status:403,error:'not your card'};
+  if(!gameStartedLocal(rows,ek,test))return notStarted();
 
   var now=Date.now();
   var inWin=existing.writeWindowStart!=null&&now-existing.writeWindowStart<RATE_WINDOW_MS;
@@ -894,7 +932,9 @@ function demoStore(){
       return {ok:true,status:200,removed:n};
     },
     controlStatus:function(event,test){var rows=demoControls(all);return listControlStatus(rows,event,test)},
-    triggerSkip:function(event,cardId,test,token,deviceId){var rows=demoControls(all);var r=triggerSkipLocal(rows,event,cardId,test,token,deviceId);all._controls=rows._controls;lsSet(DEMO_KEY,all);return r}
+    triggerSkip:function(event,cardId,test,token,deviceId){var rows=demoControls(all);var r=triggerSkipLocal(rows,event,cardId,test,token,deviceId);all._controls=rows._controls;lsSet(DEMO_KEY,all);return r},
+    triggerStart:function(event,cardId,test,token,deviceId){var rows=demoControls(all);var r=triggerStartLocal(rows,event,cardId,test,token,deviceId);all._controls=rows._controls;lsSet(DEMO_KEY,all);return r},
+    cardContents:function(event,cardId,test,wt){return getCardContentsLocal(all._all,event,cardId,test,wt)}
   };
 }
 
@@ -969,6 +1009,23 @@ function postSkipToFinale(event,cardId,test,adminToken,deviceId){
   catch(e){return Promise.resolve({ok:false,status:0,error:String(e&&e.message||e)})}
 }
 
+function postGameStart(event,cardId,test,adminToken,deviceId){
+  var c=config(),p=activeProvider();
+  var body={p_event:eventName(event),p_card_id:String(cardId||''),p_test:!!test,p_admin_token:String(adminToken||'').toLowerCase(),p_device_id:deviceId||null};
+  if(p==='supabase')return httpRpc(c.supabaseUrl,c.supabaseAnonKey,'trigger_game_start',body);
+  if(p==='mock')return httpRpc(c.mockUrl,c.supabaseAnonKey||'local','trigger_game_start',body);
+  try{return Promise.resolve(demoStore().triggerStart(event,cardId,test,adminToken,deviceId))}
+  catch(e){return Promise.resolve({ok:false,status:0,error:String(e&&e.message||e)})}
+}
+function fetchCardContents(event,cardId,test,wt){
+  var c=config(),p=activeProvider();
+  var body={p_event:eventName(event),p_card_id:String(cardId||''),p_test:!!test,wt:String(wt||'').toLowerCase()};
+  if(p==='supabase')return httpRpc(c.supabaseUrl,c.supabaseAnonKey,'get_card_contents',body);
+  if(p==='mock')return httpRpc(c.mockUrl,c.supabaseAnonKey||'local','get_card_contents',body);
+  try{return Promise.resolve(demoStore().cardContents(event,cardId,test,wt))}
+  catch(e){return Promise.resolve({ok:false,status:0,error:String(e&&e.message||e)})}
+}
+
 /* ---- Per-event radio listening keys (demo and mock stores keep hashes only) ---- */
 var DEMO_STREAM_KEYS='xlb:board:demo:streamkeys';
 function localStreamKeyId(event,test){return eventKey(eventName(event))+':'+(test?'test':'live')}
@@ -1034,6 +1091,7 @@ function postValidateStreamKey(key){
 
 /* ---- Radio now-playing: shares the existing event status reads and visible polls ---- */
 var NOW_PLAYING_TIMEUPDATE_MS=14000;
+var START_FIELDS='start_gate_enabled,game_started,game_started_at,start_seq,start_request_id';
 var NOW_PLAYING_FIELDS='now_playing_title,now_playing_artist,now_playing_kind,now_playing_updated_at';
 var controlStatusListeners=[],pollListeners=[];
 function addBoardListener(list,fn){
@@ -1049,7 +1107,7 @@ function requestNowPlaying(key,test){
  var c=config(),p=activeProvider();
  if(p!=='supabase'&&p!=='mock')return Promise.resolve({ok:true,status:200,data:null});
  var base=p==='mock'?c.mockUrl:c.supabaseUrl,anon=p==='mock'?(c.supabaseAnonKey||'local'):c.supabaseAnonKey;
- var u=String(base).replace(/\/$/,'')+'/rest/v1/event_control_status?event_key=eq.'+encodeURIComponent(key)+'&test=eq.'+(test?'true':'false')+'&select='+NOW_PLAYING_FIELDS+'&limit=1';
+ var u=String(base).replace(/\/$/,'')+'/rest/v1/event_control_status?event_key=eq.'+encodeURIComponent(key)+'&test=eq.'+(test?'true':'false')+'&select='+NOW_PLAYING_FIELDS+','+START_FIELDS+'&limit=1';
  var opts={headers:{'apikey':anon||'local','Authorization':'Bearer '+(anon||'local')}};
  var controller=null,timer=null;
  if(typeof AbortController!=='undefined'){
@@ -1065,11 +1123,14 @@ function requestNowPlaying(key,test){
  }catch(e){done();return Promise.resolve({ok:false,status:0,error:String(e&&e.message||e)})}
 }
 function fetchNowPlaying(event,test){
+ var promise;
  if(activeProvider()==='demo'){
-   try{var rows=demoStore().controlStatus(event,test);return Promise.resolve({ok:true,status:200,data:rows.length?rows[0]:null})}
-   catch(e){return Promise.resolve({ok:false,status:0,error:String(e&&e.message||e)})}
- }
- return requestNowPlaying(eventKey(event),test);
+   try{var rows=demoStore().controlStatus(event,test);promise=Promise.resolve({ok:true,status:200,data:rows.length?rows[0]:null})}
+   catch(e){promise=Promise.resolve({ok:false,status:0,error:String(e&&e.message||e)})}
+ }else promise=requestNowPlaying(eventKey(event),test);
+ /* Share this event_control_status read (visibility refresh, timeupdate) with the starting gun. */
+ emitBoard(controlStatusListeners,{event:event,test:!!test,promise:promise,fromNowPlaying:true});
+ return promise;
 }
 
 function createNowPlayingTracker(opts){
@@ -1116,6 +1177,7 @@ function createNowPlayingTracker(opts){
    return refresh(false);
  }
  var unsubscribe=onEventControlStatus(function(e){
+   if(e.fromNowPlaying)return;
    var c=sync();
    if(!c||eventKey(c.event)!==eventKey(e.event)||!!c.test!==!!e.test)return;
    begin(e.promise);
@@ -1136,11 +1198,12 @@ function requestEventControlStatus(event,test){
     catch(e){return Promise.resolve({ok:false,status:0,error:String(e&&e.message||e)})}
   }
   var base=(p==='mock')?c.mockUrl:c.supabaseUrl,anon=(p==='mock')?(c.supabaseAnonKey||'local'):c.supabaseAnonKey;
-  var u=String(base).replace(/\/$/,'')+'/rest/v1/event_control_status?event=eq.'+encodeURIComponent(eventName(event))+'&test=eq.'+(test?'true':'false')+'&select=event_key,test,event,skip_to_finale_at,skip_to_finale_seq,updated_at,'+NOW_PLAYING_FIELDS+'&limit=1';
+  var u=String(base).replace(/\/$/,'')+'/rest/v1/event_control_status?event=eq.'+encodeURIComponent(eventName(event))+'&test=eq.'+(test?'true':'false')+'&select=event_key,test,event,skip_to_finale_at,skip_to_finale_seq,updated_at,'+NOW_PLAYING_FIELDS+','+START_FIELDS+'&limit=1';
   return fetch(u,{headers:{'apikey':anon||'local','Authorization':'Bearer '+(anon||'local')}}).then(function(res){
     if(!res.ok)return {ok:false,status:res.status,error:'status failed '+res.status};
     return res.json().then(function(rows){
-      rows=(rows||[]).filter(function(r){return r&&r.event===eventName(event)});
+      /* Mocked/partial rows without an event column are kept; real rows must match the event name. */
+      rows=(rows||[]).filter(function(r){return r&&(r.event==null||r.event===eventName(event))});
       return {ok:true,status:res.status,data:rows.length?rows[0]:null};
     });
   }).catch(function(e){return {ok:false,status:0,error:String(e&&e.message||e)}});
@@ -1471,6 +1534,10 @@ function subscribeCardState(card,test,wt,onState,opts){
     if(!stopped&&!pollPageHidden()&&card)emitBoard(pollListeners,{event:card.event,test:!!test,resumed:resumed===true});
     if(stopped||inflight||pollPageHidden()||!card||!WT_RE.test(String(wt||'')))return Promise.resolve();
     inflight=true;
+    /* Starting gun: the same 10 s card poll (and its visible-resume tick) reads event_control_status
+       once, shared with the now-playing tracker through onEventControlStatus. No new interval. */
+    /* On a visible-resume tick the radio metadata visibility handler already reads the same row. */
+    try{if(resumed!==true&&(pollListeners.length||controlStatusListeners.length))fetchEventControlStatus(card.event,!!test)}catch(e){}
     return fetchCardState(card.event,card.id,!!test,wt,dev).then(function(r){
       inflight=false;
       if(stopped)return;
@@ -1602,11 +1669,12 @@ var api={
   onSyncHealth:onSyncHealth,
   getSyncHealth:getSyncHealth,
   postSkipToFinale:postSkipToFinale,
+  postGameStart:postGameStart,fetchCardContents:fetchCardContents,gameStartedFromStatus:gameStartedFromStatus,
   postRegisterStreamKey:postRegisterStreamKey,postRotateStreamKey:postRotateStreamKey,postValidateStreamKey:postValidateStreamKey,
   localStreamKeys:{register:localRegisterStreamKey,rotate:localRotateStreamKey,validate:localValidateStreamKey},
   fetchEventControlStatus:fetchEventControlStatus,
   fetchNowPlaying:fetchNowPlaying,fetchNowPlayingByKey:requestNowPlaying,
-  createNowPlayingTracker:createNowPlayingTracker,onVisiblePoll:onVisiblePoll,
+  createNowPlayingTracker:createNowPlayingTracker,onVisiblePoll:onVisiblePoll,onEventControlStatus:onEventControlStatus,
   NOW_PLAYING_TIMEUPDATE_MS:NOW_PLAYING_TIMEUPDATE_MS,
   onCardState:onCardState,
   setActiveCard:setActiveCard,

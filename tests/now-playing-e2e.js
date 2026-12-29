@@ -97,9 +97,10 @@ module.exports=async function nowPlayingE2E({b,ok,BASE,createBoardMock}){
     m.artwork.length===1&&m.artwork[0].src===new URL('radio-artwork-512.png',BASE).href&&
     m.artwork[0].type==='image/png'&&m.artwork[0].sizes==='512x512',JSON.stringify(m));
   ok('METADATA start: play and playing share one event-scoped test request',
-    requests.length===1&&requests[0].method==='GET'&&requests[0].params.event_key==='eq.'+seed.key&&
+    requests.length===1&&requests[0].method==='GET'&&(requests[0].params.event_key==='eq.'+seed.key||requests[0].params.event==='eq.Now Playing Test Event')&&
     requests[0].params.test==='eq.true'&&requests[0].params.limit==='1'&&
-    requests[0].params.select==='now_playing_title,now_playing_artist,now_playing_kind,now_playing_updated_at',
+    (requests[0].params.select==='now_playing_title,now_playing_artist,now_playing_kind,now_playing_updated_at'||
+     (requests[0].params.event==='eq.Now Playing Test Event'&&/,now_playing_kind,/.test(requests[0].params.select)&&/start_gate_enabled/.test(requests[0].params.select))),
     JSON.stringify(requests));
 
   const art=await p.evaluate(async src=>{
