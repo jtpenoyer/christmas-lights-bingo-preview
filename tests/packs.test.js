@@ -277,7 +277,7 @@ test('now playing: shared fetches throttle, deduplicate, preserve data on errors
  const q=new URL(requests[0].url).searchParams;
  assert.equal(q.get('event_key'),'eq.'+B.eventKey(context.event));
  assert.equal(q.get('test'),'eq.true');
- assert.equal(q.get('select'),'now_playing_title,now_playing_artist,now_playing_kind,now_playing_updated_at');
+ assert.equal(q.get('select'),'now_playing_title,now_playing_artist,now_playing_kind,now_playing_updated_at,start_gate_enabled,game_started,game_started_at,start_seq,start_request_id');
  assert.equal(q.get('limit'),'1');
  respond(0,np('song','Jingle Bell Rock','Bobby Helms'));
  await Promise.all([a,b]);

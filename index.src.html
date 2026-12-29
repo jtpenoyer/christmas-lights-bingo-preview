@@ -55,6 +55,8 @@
     <div class="hint" id="gStreamHint">If set, every card link carries this stream so the 📻 Radio button on the back of the card can play it right on the card.</div>
     <label for="gStreamLock">🔒 Event lock time for radio (optional)</label><input id="gStreamLock" type="datetime-local">
     <div class="hint">Every generated event gets a new radio listening key. It expires 6 hours after this time. If left blank, the key expires 6 hours after card generation.</div>
+    <label><input id="gStartGate" type="checkbox" checked> 🚦 Require starting gun (cards hidden until host starts)</label>
+    <div class="hint">When checked, team cards show “Waiting for the starting gun” and cannot be marked until the admin card taps Start the Game. Needs an admin card.</div>
     <label for="gAdmin">🛡️ Admin card (optional — gets the “Skip to Finale” button)</label><select id="gAdmin"><option value="">None</option></select>
     <div class="hint">Pick at most one team to be the admin card. Only that team’s play link and test-mode link carry the secret admin token that unlocks the Skip to Finale button.</div>
     <div class="hint">Only needed to reset a card after it is locked in. Without a code, locked cards can never be reset. Only a scrambled fingerprint of the code goes into the card links.</div>
@@ -128,7 +130,7 @@
         <button class="btn gold hidden" id="btnCert">🏆 Certificate</button>
        </div>
       </div>
-      <div class="boardwrap" id="boardwrap"><div class="board" id="board"><div class="cardbanner" id="cBanner"></div><div class="letters"><span>B</span><span>I</span><span>N</span><span>G</span><span>O</span></div><div class="grid" id="grid"></div></div></div>
+      <div class="boardwrap" id="boardwrap"><div class="board" id="board"><div class="cardbanner" id="cBanner"></div><div class="letters"><span>B</span><span>I</span><span>N</span><span>G</span><span>O</span></div><div class="grid" id="grid"></div><div class="startwait hidden" id="startWait" role="status" aria-live="polite"><div class="startwait-title" id="startWaitTitle"></div><div class="startwait-body" id="startWaitBody"></div></div></div></div>
      </div>
      <div class="face face-back" id="cardBack" aria-hidden="true">
       <div class="backtop">
@@ -150,6 +152,7 @@
        </section>
        <section class="backsec adminsec hidden" id="adminSec">
         <h3>🛡️ Admin</h3>
+        <button class="btn startbtn hidden" id="btnStartGame" type="button">🚦 Start the Game</button>
         <button class="btn finalebtn" id="btnFinale" type="button">⏭️ Skip to Finale</button>
         <div class="hint backhint">Admin card only. Skipping cues DJ Santa’s finale right away, after two confirmations.</div>
        </section>

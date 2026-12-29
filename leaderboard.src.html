@@ -164,7 +164,26 @@
   var lastLoad=0;
   function stamp(err){lastLoad=Date.now();var u=$('#lbUpdated');if(u)u.textContent='Scores refresh once a minute.'}
   (function(){var fl=$('#lbFlags');if(fl)fl.innerHTML=(test?'<div class="board-flag test">🧪 TEST BOARD — dummy cards only; not the official event board</div>':'')+B.boardStatusHtml(lbStatus)})();
-  var sub=B.subscribe(ev,test,function(rows,provider,err){B.boardStatusNote(lbStatus,!err);render(rows,provider,err);stamp(err)});
+  var lbWaiting=false;
+  function markWaitingRows(){
+    if(!lbWaiting)return;
+    document.querySelectorAll('#lbList .lb-row').forEach(function(row){
+      var need=row.querySelector('.lb-need'),marked=row.querySelector('.lb-marked');
+      if(need)need.textContent='⏳ Waiting';
+      if(marked)marked.textContent='0 squares marked';
+    });
+  }
+  var sub=B.subscribe(ev,test,function(rows,provider,err){
+   B.boardStatusNote(lbStatus,!err);render(rows,provider,err);stamp(err);markWaitingRows();
+   if(B.fetchEventControlStatus)Promise.resolve(B.fetchEventControlStatus(ev,test)).then(function(r){
+     if(!r||!r.ok)return;
+     var waiting=!B.gameStartedFromStatus(r.data||null);
+     var changed=waiting!==lbWaiting;lbWaiting=waiting;
+     var subEl=$('#lbSub');
+     if(subEl){if(waiting)subEl.textContent=pc('waiting_leaderboard')||'Waiting for the starting gun.';else if(changed)subEl.textContent='Teams in this event, ranked by how close they are to their goal.';}
+     if(waiting)markWaitingRows();else if(changed)render(currentRows,provider,err);
+   }).catch(function(){});
+  });
   $('#lbRefresh').addEventListener('click',function(){sub.refresh()});
   $('#lbTheme').addEventListener('click',function(){
     var ths=PTHEME_KEYS.slice();

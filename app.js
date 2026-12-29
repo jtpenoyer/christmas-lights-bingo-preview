@@ -168,7 +168,7 @@ function openCard(c,verify,problems){stopCardSync();remotePrimary=null;remoteTri
  var gh='',its=cellItems();
  its.forEach(function(t,i){if(t===null){gh+='<div class="cell free marked" data-i="'+i+'"><div class="txt"><span class="em">'+esc(pc('free_icon'))+'</span>'+esc(pc('free_text'))+'</div></div>'}else{var p=splitEmoji(t);gh+='<div class="cell" data-i="'+i+'"><div class="txt">'+(p.e?'<span class="em">'+esc(p.e)+'</span>':'')+'<span class="lbl" data-p="'+esc(p.t)+'" data-h="'+esc(softHyph(p.t))+'">'+esc(p.t)+'</span></div></div>'}});
  $('#grid').innerHTML=gh;
- resetCardFlip();render();layoutCard();setupFinaleForCard();renderSyncHealth(typeof BingoBoard!=='undefined'&&BingoBoard.getSyncHealth?BingoBoard.getSyncHealth().state:'');refreshRadioUrl();syncRadioMetadataContext();if(!verifyMode){queueBoardReport();startCardSync();}
+ resetCardFlip();render();layoutCard();setupFinaleForCard();renderSyncHealth(typeof BingoBoard!=='undefined'&&BingoBoard.getSyncHealth?BingoBoard.getSyncHealth().state:'');refreshRadioUrl();syncRadioMetadataContext();setupStartingGun();if(!verifyMode){if(!marksBlockedByStart())queueBoardReport();startCardSync();}
  if(!verifyMode&&!S.seenHelp&&!S.locked&&!S.qStart){S.seenHelp=true;save();setTimeout(showHelp,350)}
  if(!verifyMode&&!S.locked&&S.qStart)setTimeout(resumeTrivia,400);
 }
@@ -177,7 +177,7 @@ function render(){var win=goalResult(),ws={};(win||[]).forEach(function(i){ws[i]
  document.querySelectorAll('#grid .cell').forEach(function(el){var i=+el.dataset.i;el.classList.toggle('marked',!!S.marks[i]);el.classList.toggle('win',!!ws[i]&&!!S.marks[i])});
  $('#card').classList.toggle('card-locked',!!S.locked);
  $('#lockBanner').classList.toggle('hidden',!S.locked);if(S.locked)$('#lockBanner').textContent='🔒 Locked in '+S.locked.local;
- $('#btnLock').classList.toggle('hidden',!(win&&!S.locked&&isPrimaryDevice())||verifyMode);
+ $('#btnLock').classList.toggle('hidden',!(win&&!S.locked&&isPrimaryDevice())||verifyMode||marksBlockedByStart());
  var rb=$('#roleBanner');if(rb)rb.classList.toggle('hidden',verifyMode||!!S.locked||!remotePrimary||isPrimaryDevice());
  var secondary=!(verifyMode||!!S.locked||!remotePrimary||isPrimaryDevice());
  var bp=$('#backRolePrimary');if(bp)bp.classList.toggle('hidden',secondary||verifyMode);
@@ -186,7 +186,7 @@ function render(){var win=goalResult(),ws={};(win||[]).forEach(function(i){ws[i]
  var fc=$('#cFooter');if(fc)fc.classList.toggle('empty',($('#btnLock').classList.contains('hidden'))&&($('#btnCert').classList.contains('hidden')));
  $('#btnMenu').classList.toggle('hidden',verifyMode);
 }
-function onCellTap(e){var el=e.target.closest('.cell');if(!el||verifyMode)return;var i=+el.dataset.i,now=Date.now();
+function onCellTap(e){var el=e.target.closest('.cell');if(!el||verifyMode)return;if(marksBlockedByStart())return;var i=+el.dataset.i,now=Date.now();
  if(S.locked){toast('🔒 This card is locked in. Tap 🏆 for the certificate.');return}
  if(C.free&&i===12){toast('⭐ Free space! Always marked.');lastTap={i:-1,t:0};return}
  var wasMarked=!!S.marks[i];
@@ -197,7 +197,7 @@ function onCellTap(e){var el=e.target.closest('.cell');if(!el||verifyMode)return
  if(now-(onCellTap.hintT||0)>4000){onCellTap.hintT=now;setTimeout(function(){if(lastTap.i===i&&lastTap.t===now)toast('Double-tap a marked square to un-mark it')},460)}
 }
 function boardWriteKey(){try{if(C&&C.wt&&/^[0-9a-f]{32}$/.test(C.wt))return C.wt;return ''}catch(e){return ''}}
-function queueBoardReport(extra){try{if(typeof BingoBoard==='undefined'||!C||!S||verifyMode||(tamper&&tamper.length))return;var opts=Object.assign({test:qTestMode(),wk:boardWriteKey(),verify:verifyMode,tamper:tamper&&tamper.length},extra||{});if(BingoBoard.syncProgress)BingoBoard.syncProgress(C,S,opts);else BingoBoard.reportProgress(C,S,opts)}catch(e){}}
+function queueBoardReport(extra){try{if(startGun&&marksBlockedByStart())return;if(typeof BingoBoard==='undefined'||!C||!S||verifyMode||(tamper&&tamper.length))return;var opts=Object.assign({test:qTestMode(),wk:boardWriteKey(),verify:verifyMode,tamper:tamper&&tamper.length},extra||{});if(BingoBoard.syncProgress)BingoBoard.syncProgress(C,S,opts);else BingoBoard.reportProgress(C,S,opts)}catch(e){}}
 function startCardSync(){stopCardSync();if(typeof BingoBoard==='undefined'||!BingoBoard.subscribeCardState||!C||verifyMode||(tamper&&tamper.length))return;var wt=boardWriteKey();if(!wt)return;cardSyncSub=BingoBoard.subscribeCardState(C,qTestMode(),wt,applyRemoteState,{intervalMs:syncIntervalMs()})}
 function applyRemoteState(st){
   if(!C||!S||verifyMode||!st)return;
@@ -269,7 +269,7 @@ function takeOverPrimaryPrompt(){
 }
 function openLeaderboard(event,test){var u=(typeof BingoBoard!=='undefined'&&BingoBoard.boardUrl)?BingoBoard.boardUrl(event,!!test):('leaderboard.html?event='+encodeURIComponent(event||'')+(test?'&test=1':''));try{window.open(u,'_blank')}catch(e){location.href=u}}
 function commit(added){var before=commit.wasWin;save();render();queueBoardReport();var win=!!goalResult();if(added&&win&&!before){if(isPrimaryDevice())setTimeout(lockPrompt,250);else toast('🎉 Goal reached! Primary device can tap Lock In.',3200)}commit.wasWin=win}
-function lockPrompt(){if(promptOpen||S.locked||!goalResult()||!isPrimaryDevice())return;promptOpen=true;hideToast();var t=THEMES[S.theme||C.theme]||themeOr();
+function lockPrompt(){if(marksBlockedByStart())return;if(promptOpen||S.locked||!goalResult()||!isPrimaryDevice())return;promptOpen=true;hideToast();var t=THEMES[S.theme||C.theme]||themeOr();
  modal('<div style="font-size:48px">'+esc(pc('win_emoji'))+'</div><h2>'+esc(t.bingo)+'</h2><p style="font-weight:700;font-size:17px">You completed <b>'+esc(GOALS[C.goal].name)+'</b>!<br>Lock in your card now to record your official finish time. Once locked, the card is frozen.</p><div class="row"><button class="btn big pulse" data-act="yes" style="font-size:19px">🔒 '+esc(t.yes)+'</button><button class="btn" data-act="no">🙅 '+esc(t.no)+'</button></div>',
  function(a,m){m.remove();promptOpen=false;if(a==='yes')startTrivia();else toast('OK! Tap “Lock In” whenever you are ready.',2600)})}
 function clearQTimer(){if(qTimer){clearInterval(qTimer);qTimer=null}}
@@ -278,8 +278,8 @@ function qLeft(){return Math.max(0,Q_SECS-qElapsed()/1000)}
 function qSessKey(){return 'xlb:q:'+C.id+(qTestMode()?':test':'')}
 function sessionQ(on){try{if(on)sessionStorage.setItem(qSessKey(),'1');else sessionStorage.removeItem(qSessKey())}catch(e){}}
 function hasSessionQ(){try{return sessionStorage.getItem(qSessKey())==='1'}catch(e){return false}}
-function startTrivia(){if(S.locked||!goalResult()||!isPrimaryDevice())return;S.qStart=Date.now();S.qClosed=false;save();sessionQ(true);queueBoardReport({triviaActive:true,triviaUntilMs:S.qStart+Q_SECS*1000});showTrivia()}
-function resumeTrivia(){if(!S||S.locked||!S.qStart)return;var expired=qElapsed()>=Q_SECS*1000;if(S.qClosed||!hasSessionQ()||expired){failTrivia(expired?'time':'close');return}showTrivia()}
+function startTrivia(){if(marksBlockedByStart())return;if(S.locked||!goalResult()||!isPrimaryDevice())return;S.qStart=Date.now();S.qClosed=false;save();sessionQ(true);queueBoardReport({triviaActive:true,triviaUntilMs:S.qStart+Q_SECS*1000});showTrivia()}
+function resumeTrivia(){if(marksBlockedByStart())return;if(!S||S.locked||!S.qStart)return;var expired=qElapsed()>=Q_SECS*1000;if(S.qClosed||!hasSessionQ()||expired){failTrivia(expired?'time':'close');return}showTrivia()}
 function showTrivia(){if(S.locked||!goalResult())return;hideToast();document.querySelectorAll('.modal').forEach(function(x){x.remove()});promptOpen=true;qPromptOpen=true;
  var bank=qBank(),deck=qDeck(C),k=(S.qAttempt)|0,qi=deck.length?deck[k%deck.length]:0,Q=getQ(C),order=qOrder(C,qi);
  var opts=order.map(function(src,pos){return {pos:pos,src:src,ok:src===0,text:src===0?Q.a:Q.d[src-1]}});
@@ -302,7 +302,7 @@ function applySwap(why){var i=lastSwappable();if(i<0){toast('No square could be 
 function rebuildGrid(){var gh='',its=cellItems();
  its.forEach(function(t,i){if(t===null){gh+='<div class="cell free marked" data-i="'+i+'"><div class="txt"><span class="em">'+esc(pc('free_icon'))+'</span>'+esc(pc('free_text'))+'</div></div>'}else{var p=splitEmoji(t);gh+='<div class="cell" data-i="'+i+'"><div class="txt">'+(p.e?'<span class="em">'+esc(p.e)+'</span>':'')+'<span class="lbl" data-p="'+esc(p.t)+'" data-h="'+esc(softHyph(p.t))+'">'+esc(p.t)+'</span></div></div>'}});
  $('#grid').innerHTML=gh}
-function lockIn(){if(S.locked||!goalResult()||!isPrimaryDevice())return;var ms=(typeof BingoBoard!=='undefined'&&BingoBoard.secMs)?BingoBoard.secMs(Date.now()):Math.floor(Date.now()/1000)*1000,d=new Date(ms);S.locked={ms:ms,iso:fmtUtc(d),local:fmtLocal(d),tz:(Intl.DateTimeFormat().resolvedOptions().timeZone||'')};save();render();queueBoardReport({includeItems:true,triviaActive:false});confetti();setTimeout(function(){showCert(true)},900)}
+function lockIn(){if(marksBlockedByStart())return;if(S.locked||!goalResult()||!isPrimaryDevice())return;var ms=(typeof BingoBoard!=='undefined'&&BingoBoard.secMs)?BingoBoard.secMs(Date.now()):Math.floor(Date.now()/1000)*1000,d=new Date(ms);S.locked={ms:ms,iso:fmtUtc(d),local:fmtLocal(d),tz:(Intl.DateTimeFormat().resolvedOptions().timeZone||'')};save();render();queueBoardReport({includeItems:true,triviaActive:false});confetti();setTimeout(function(){showCert(true)},900)}
 
 var CHEERS=PACK.cheers||{};
 
@@ -388,7 +388,7 @@ function layoutCard(){if(!C)return;var card=$('#card'),land=innerWidth>innerHeig
  $('#board .letters').style.height=lh+'px';
  document.querySelectorAll('#board .letters span').forEach(function(s){s.style.fontSize=Math.floor(lh*.8)+'px'});
  var cells=document.querySelectorAll('#grid .cell');if(!cells.length)return;var cs=Math.min(cells[0].clientWidth,cells[0].clientHeight),csMax=Math.max(cells[0].clientWidth,cells[0].clientHeight);$('#grid').style.setProperty('--cs',cs+'px');
- cells.forEach(function(el){fitText(el,cs,csMax)})}
+ cells.forEach(function(el){fitText(el,cs,csMax)});var wp=$('#startWait'),gg=$('#grid');if(wp&&!wp.classList.contains('hidden')&&gg.offsetWidth>0){wp.style.left=gg.offsetLeft+'px';wp.style.top=gg.offsetTop+'px';wp.style.width=gg.offsetWidth+'px';wp.style.height=gg.offsetHeight+'px';wp.style.right='auto';wp.style.bottom='auto';wp.style.boxSizing='border-box'}}
 var FONT_FLOOR=11;
 function fitText(el,cs,csMax){var t=el.firstChild,em=t.querySelector('.em'),lbl=t.querySelector('.lbl');el.classList.remove('tight');
  function avail(){var cst=getComputedStyle(el);return [el.clientWidth-parseFloat(cst.paddingLeft)-parseFloat(cst.paddingRight),el.clientHeight-parseFloat(cst.paddingTop)-parseFloat(cst.paddingBottom)]}
@@ -543,7 +543,7 @@ async function generateCards(){readGen();var gErr=$('#gGenErr');if(gErr){gErr.cl
    cards.push({id:cid,event:G.event,team:team,goal:G.goal,theme:G.theme==='random'?THEME_KEYS[ti%THEME_KEYS.length]:G.theme,free:G.free,items:pick,ct:Date.now(),oh:G.codeKey?orgHashK(cid,G.codeKey):'',q:nq?qix[ti%nq]:0,wt:mint(),wtTest:mint(),needed:needed,marked:marked});if(ti===adminIdx){adminCard=cards[cards.length-1];adminCard.at=mint();adminCard.atTest=mint();if(adminCard.atTest===adminCard.at)adminCard.atTest=mint()}});
  var keyEvent=EVENT_CONFIG.event_id;
  if(typeof BingoBoard!=='undefined'&&BingoBoard.postRegister){
-   var payload={event:G.event,orgKeyHash:G.codeKey?sha256HexStr(G.codeKey):null,cards:cards.map(function(c){return {id:c.id,team:c.team,goal:c.goal,theme:c.theme,needed:c.needed,marked:c.marked,free:!!c.free,items:c.items.slice(),wt:c.wt,wtTest:c.wtTest}})};if(adminCard){payload.adminCardId=adminCard.id;payload.adminToken=adminCard.at;payload.adminTokenTest=adminCard.atTest};
+   var payload={event:G.event,orgKeyHash:G.codeKey?sha256HexStr(G.codeKey):null,cards:cards.map(function(c){return {id:c.id,team:c.team,goal:c.goal,theme:c.theme,needed:c.needed,marked:c.marked,free:!!c.free,items:c.items.slice(),wt:c.wt,wtTest:c.wtTest}})};if(adminCard){payload.adminCardId=adminCard.id;payload.adminToken=adminCard.at;payload.adminTokenTest=adminCard.atTest;payload.startGate=startGateWanted()};
    var reg=await BingoBoard.postRegister(payload,adminPw());
    if(!reg||!reg.ok){
      if(reg&&(reg.status===401||reg.status===403)){toast('Generator password was rejected.');setAdminPw('');showGenerator();return}
@@ -614,6 +614,169 @@ function wipeAllPrompt(){
     });
 }
 
+
+
+// =============== Starting gun (v0.2) ===============
+var START_COPY_DEFAULTS={waiting_title:'🏁 Waiting for the starting gun…',waiting_body:'Your card is ready. The squares appear for every team when the host starts the game.',start_button:'🚦 Start the Game',start_done:'✅ Game started'};
+function startCopy(k){var v='';try{v=pc(k)}catch(e){}return v||START_COPY_DEFAULTS[k]||''}
+function startGateWanted(){var el=$('#gStartGate');return !el||!!el.checked}
+/* Per card+mode memory of the last known start state, so a reload keeps a waiting card hidden
+   (and an already revealed card revealed) even before the first status read. */
+var startGun={card:null,known:false,gated:false,started:true,at:null,seq:0,revealed:false,contentsChecked:false};
+function startStoreKey(){return C?('xlb:start:'+C.event+'|'+C.id+(qTestMode()?':test':'')):''}
+function startGunApplies(){return !!C&&!verifyMode&&!(tamper&&tamper.length)}
+function startGunIsAdmin(){return adminCardEligible()}
+/* Marks are blocked for everyone, including the admin card, while gated and not started. */
+function marksBlockedByStart(){
+  if(!startGun||!startGunApplies()||startGun.card!==C)return false;
+  if(!startGun.known){var m=lsGet(startStoreKey(),null);return !!(m&&m.gated&&!m.started)}
+  return startGun.gated&&!startGun.started;
+}
+/* Players see the waiting panel; the admin card can see its own squares before the start. */
+function waitingPanelShown(){return marksBlockedByStart()&&!startGunIsAdmin()}
+function gameStartedFromStatus(row){
+  if(typeof BingoBoard!=='undefined'&&BingoBoard.gameStartedFromStatus)return BingoBoard.gameStartedFromStatus(row);
+  if(!row)return true;
+  if(typeof row.game_started==='boolean')return row.game_started;
+  return !row.start_gate_enabled||!!row.game_started_at;
+}
+function renderStartingGun(animate){
+  var board=$('#board'),panel=$('#startWait');
+  if(!board)return;
+  var waiting=waitingPanelShown();
+  board.classList.toggle('start-waiting',waiting);
+  if(panel){
+    panel.classList.toggle('hidden',!waiting);
+    if(waiting){
+      var t=startCopy('waiting_title'),b=startCopy('waiting_body');
+      if($('#startWaitTitle').textContent!==t)$('#startWaitTitle').textContent=t;
+      if($('#startWaitBody').textContent!==b)$('#startWaitBody').textContent=b;
+    }
+  }
+  if(waiting&&panel){
+    var g=$('#grid');
+    if(g.offsetWidth>0&&g.offsetHeight>0){
+      panel.style.left=g.offsetLeft+'px';panel.style.top=g.offsetTop+'px';
+      panel.style.width=g.offsetWidth+'px';panel.style.height=g.offsetHeight+'px';
+      panel.style.right='auto';panel.style.bottom='auto';panel.style.boxSizing='border-box';
+    }
+  }
+  if(animate&&!waiting){
+    board.classList.remove('gun-reveal');void board.offsetWidth;board.classList.add('gun-reveal');
+    setTimeout(function(){board.classList.remove('gun-reveal')},900);
+  }
+  renderStartButton();
+  if(S&&C)render();
+}
+function applyStartStatus(row){
+  if(!startGunApplies())return;
+  /* Ignore partial metadata-only responses; they say nothing about the starting gun. */
+  if(row&&row.start_gate_enabled===undefined&&row.game_started===undefined&&
+     (row.now_playing_kind!==undefined||row.now_playing_title!==undefined)&&!('skip_to_finale_at' in row))return;
+  var wasWaiting=waitingPanelShown(),wasBlocked=marksBlockedByStart();
+  startGun.known=true;
+  startGun.gated=!!(row&&row.start_gate_enabled);
+  startGun.started=gameStartedFromStatus(row);
+  startGun.at=row&&row.game_started_at||null;
+  startGun.seq=row&&+row.start_seq||0;
+  lsSet(startStoreKey(),{gated:startGun.gated,started:startGun.started,at:startGun.at});
+  var reveal=wasWaiting&&!waitingPanelShown();
+  renderStartingGun(reveal);
+  if(wasBlocked&&!marksBlockedByStart()){queueBoardReport()}
+  if(startGun.started&&!startGun.contentsChecked)checkStoredContents();
+}
+function refreshStartStatus(){
+  if(!startGunApplies()||typeof BingoBoard==='undefined'||!BingoBoard.fetchEventControlStatus)return Promise.resolve();
+  var card=C,test=qTestMode();
+  return BingoBoard.fetchEventControlStatus(C.event,test).then(function(r){
+    if(C!==card||qTestMode()!==test||!r||!r.ok)return;
+    applyStartStatus(r.data||null);
+  }).catch(function(){});
+}
+function checkStoredContents(){
+  startGun.contentsChecked=true;
+  var wt=boardWriteKey();
+  if(!wt||typeof BingoBoard==='undefined'||!BingoBoard.fetchCardContents||!C)return;
+  var card=C;
+  BingoBoard.fetchCardContents(C.event,C.id,qTestMode(),wt).then(function(r){
+    if(C!==card||!r||!r.ok||!r.data||r.data.started===false)return;
+    var items=r.data.items;
+    if(!Array.isArray(items)||(items.length!==24&&items.length!==25))return;
+    /* The signed link is authoritative; fall back to the stored contents only if the link has none. */
+    if(!Array.isArray(C.items)||!C.items.length){C.items=items.slice();rebuildGrid();layoutCard();renderStartingGun(false)}
+    else if(items.join('\0')!==C.items.join('\0')){try{console.info('Stored card contents differ from this link; showing the signed link.')}catch(e){}}
+  }).catch(function(){});
+}
+function setupStartingGun(){
+  startGun={card:C,known:false,gated:false,started:true,at:null,seq:0,revealed:false,contentsChecked:false};
+  startBusy=false;
+  renderStartingGun(false);
+  if(!startGunApplies())return;
+  /* Players without a write token cannot poll card state; read the start flag once on open. */
+  if(!boardWriteKey())refreshStartStatus();
+}
+var startPollHooked=false;
+function hookStartPoll(){
+  if(startPollHooked||typeof BingoBoard==='undefined'||!BingoBoard.onEventControlStatus)return;
+  startPollHooked=true;
+  /* Folded into the card poll's single event_control_status read (also on visibilitychange -> visible). */
+  BingoBoard.onEventControlStatus(function(e){
+    if(!startGunApplies()||!C||!e||!e.promise)return;
+    if(BingoBoard.eventKey(C.event)!==BingoBoard.eventKey(e.event)||qTestMode()!==!!e.test)return;
+    var card=C;
+    Promise.resolve(e.promise).then(function(r){
+      if(C!==card||!r||!r.ok)return;
+      applyStartStatus(r.data||null);
+    }).catch(function(){});
+  });
+}
+
+// ---- Admin card: Start the Game ----
+var startBusy=false;
+function renderStartButton(){
+  var b=$('#btnStartGame');if(!b)return;
+  var admin=startGunIsAdmin()&&startGunApplies()&&startGun.card===C;
+  var gated=admin&&startGun.known&&startGun.gated;
+  if(admin&&!startGun.known){var m=lsGet(startStoreKey(),null);gated=!!(m&&m.gated)}
+  b.classList.toggle('hidden',!gated);
+  if(!gated)return;
+  var started=startGun.known?startGun.started:!!(lsGet(startStoreKey(),null)||{}).started;
+  b.disabled=started||startBusy;
+  b.classList.toggle('done',started);
+  var at=startGun.at||(lsGet(startStoreKey(),null)||{}).at;
+  var txt=started?(startCopy('start_done')+(at?' '+fmtHM(at):'')):startCopy('start_button');
+  if(b.textContent!==txt)b.textContent=txt;
+}
+function fmtHM(iso){var d=new Date(iso);if(isNaN(d.getTime()))return '';return (d.getHours()<10?'0':'')+d.getHours()+':'+(d.getMinutes()<10?'0':'')+d.getMinutes()}
+function startGamePrompt(){
+  if(!startGunIsAdmin()||startBusy)return;
+  if(startGun.known&&(!startGun.gated||startGun.started))return;
+  modal('<div style="font-size:40px">🚦</div><h2>Start the Game</h2><p style="font-weight:700">Start the game for every team now?</p><div class="row"><button class="btn big" data-act="yes" id="btnStartConfirm">🚦 Yes, start the game</button><button class="btn" data-act="no">Cancel</button></div>',
+  async function(a,m){
+    m.remove();
+    if(a!=='yes')return;
+    await doGameStart();
+  });
+}
+async function doGameStart(){
+  if(!startGunIsAdmin()||startBusy)return;
+  if(typeof BingoBoard==='undefined'||!BingoBoard.postGameStart){toast('Start control is unavailable.');return}
+  startBusy=true;renderStartButton();
+  var r=null;
+  try{r=await BingoBoard.postGameStart(C.event,C.id,qTestMode(),adminTok,BingoBoard.getDeviceId?BingoBoard.getDeviceId():null)}catch(e){r=null}
+  startBusy=false;
+  if(r&&r.ok&&r.data&&r.data.started){
+    startGun.known=true;startGun.started=true;startGun.at=r.data.game_started_at||new Date().toISOString();startGun.seq=+r.data.start_seq||startGun.seq;
+    lsSet(startStoreKey(),{gated:startGun.gated,started:true,at:startGun.at});
+    renderStartingGun(false);
+    if(!marksBlockedByStart())queueBoardReport();
+    toast(r.data.already_started?'✅ The game was already started.':'🚦 Game started — cards are live for every team!',3200);
+  }else{
+    renderStartButton();
+    if(r&&(r.status===401||r.status===403))toast('⛔ This admin link is not authorized to start the game.',3600);
+    else toast('⚠️ Could not start the game. Check your connection and try again.',3600);
+  }
+}
 
 // =============== M3: sync-health indicator & admin Skip to Finale ===============
 var SYNC_LABELS={live:'Card Live',syncing:'Card Syncing…',offline:'Card Offline',reconnecting:'Card Reconnecting…'};
@@ -894,11 +1057,8 @@ if(typeof BingoBoard!=='undefined'&&BingoBoard.createNowPlayingTracker){
    onData:function(){applyRadioMediaMetadata()},
    onReset:function(){applyRadioMediaMetadata()}
  });
- BingoBoard.onVisiblePoll(function(e){
-   if(document.visibilityState!=='visible'||!radioMetadataMatches(e))return;
-   if(e.resumed){refreshRadioMetadataOnVisible();return}
-   if(radio.wanted)nowPlayingTracker.refresh(false);
- });
+ /* The card poll now reads event_control_status itself (shared with the starting gun),
+    and the tracker applies that response via onEventControlStatus. */
 }
 function refreshRadioMetadataOnVisible(){
  if(document.visibilityState!=='visible'||!nowPlayingTracker)return;
@@ -1208,7 +1368,7 @@ function route(){var h=location.hash.slice(1),params={};h.split('&').forEach(fun
   if(params.w){var ww=params.w.split('.');v={m:ww[0],ts:ww[1]};if(params.ws!==sig('w|'+params.c+'|'+params.w))probs.push('The marks or lock-in time were edited.');
    var ts=+ww[1];if(!(ts>0)||(c.ct&&ts<c.ct-300000)||ts>Date.now()+300000)probs.push('The lock-in time is impossible for this card.')}
   openCard(c,v,probs);commit.wasWin=!!goalResult();return}catch(e){console.error(e);alert('Sorry, this bingo card link looks broken or incomplete. Ask the organizer to resend it.')}}
- adminTok='';stopCardSync();C=null;resetCardFlip();renderSyncHealth('');renderFinaleButton();refreshRadioUrl();try{if(typeof BingoBoard!=='undefined'&&BingoBoard.setActiveCard)BingoBoard.setActiveCard(null)}catch(e){}document.body.classList.remove('test-mode');var tb=$('#testBanner');if(tb){tb.classList.add('hidden');tb.textContent=''}openGen()}
+ adminTok='';stopCardSync();C=null;startGun.card=null;renderStartingGun(false);resetCardFlip();renderSyncHealth('');renderFinaleButton();refreshRadioUrl();try{if(typeof BingoBoard!=='undefined'&&BingoBoard.setActiveCard)BingoBoard.setActiveCard(null)}catch(e){}document.body.classList.remove('test-mode');var tb=$('#testBanner');if(tb){tb.classList.add('hidden');tb.textContent=''}openGen()}
 function iconize(){try{var cv=document.createElement('canvas');cv.width=cv.height=180;var x=cv.getContext('2d');var g=x.createLinearGradient(0,0,0,180);g.addColorStop(0,'#d4142a');g.addColorStop(1,'#7d0b14');x.fillStyle=g;x.fillRect(0,0,180,180);x.font='110px serif';x.textAlign='center';x.textBaseline='middle';x.fillText(pc('icon_emoji'),90,96);
  var l=document.createElement('link');l.rel='apple-touch-icon';l.href=cv.toDataURL();document.head.appendChild(l);var l2=document.createElement('link');l2.rel='icon';l2.href=l.href;document.head.appendChild(l2)}catch(e){}}
 // wire up
@@ -1243,7 +1403,7 @@ document.addEventListener('DOMContentLoaded',function(){
  document.addEventListener('gesturestart',function(e){e.preventDefault()});
  addEventListener('pagehide',function(){if(qPromptOpen&&S&&S.qStart&&!S.locked){save()}});
  addEventListener('visibilitychange',function(){if(document.visibilityState==='hidden'&&qPromptOpen&&S&&S.qStart&&!S.locked)save()});
- iconize();initSyncHealth();initFlipCard();initRadio();if($('#btnFinale'))$('#btnFinale').addEventListener('click',skipFinalePrompt);route();
+ hookStartPoll();if($('#btnStartGame'))$('#btnStartGame').addEventListener('click',startGamePrompt);iconize();initSyncHealth();initFlipCard();initRadio();if($('#btnFinale'))$('#btnFinale').addEventListener('click',skipFinalePrompt);route();
  if(document.fonts&&document.fonts.ready)document.fonts.ready.then(layoutCard);
 });
 window.__bingo={eventConfig:function(){return EVENT_CONFIG},activePack:function(){return PACK},renderAddons:renderAddons,toggleAddon:toggleAddon,get state(){return S},get card(){return C},layoutCard:layoutCard,setTheme:setTheme,GOALS:GOALS,encodeCard:encodeCard,decodeCard:decodeCard,cardFrag:cardFrag,linkFor:linkFor,sig:sig,hmacHex:hmacHex,smsHref:smsHref,orgHash:orgHash,orgKey:orgKey,qrInfo:qrInfo,DEFAULT_ITEMS:DEFAULT_ITEMS,

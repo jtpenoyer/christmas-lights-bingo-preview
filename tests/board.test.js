@@ -793,7 +793,7 @@ test('M3 event controls: register with admin card creates live + test control ro
   ok(rows.some(x=>x.test===false)&&rows.some(x=>x.test===true));
   const blob=JSON.stringify(rows);
   ok(!/admin_token_hash|admin_card_id|triggered_by/.test(blob),'status leaked private field');
-  ok(Object.keys(rows[0]).sort().join(',')==='event,event_key,request_id,skip_to_finale,skip_to_finale_at,skip_to_finale_seq,test,triggered_at,updated_at',Object.keys(rows[0]).join(','));
+  ok(Object.keys(rows[0]).sort().join(',')==='event,event_key,game_started,game_started_at,request_id,skip_to_finale,skip_to_finale_at,skip_to_finale_seq,start_gate_enabled,start_request_id,start_seq,test,triggered_at,updated_at',Object.keys(rows[0]).join(','));
   ok(rows.every(x=>x.skip_to_finale===false&&x.request_id===null&&x.triggered_at===null),'untriggered status should be skip_to_finale=false with null request_id/triggered_at');
   ok(rows.every(x=>x.skip_to_finale_at===null&&x.skip_to_finale_seq===0));
 });
