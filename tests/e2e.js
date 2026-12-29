@@ -1977,6 +1977,7 @@ for(const [n,w,h] of headerVps){
 }
 
 await require('/workspace/christmas-bingo/tests/battery-e2e.js')({b,ok,BASE,createBoardMock});
+await require('/workspace/christmas-bingo/tests/now-playing-e2e.js')({b,ok,BASE,createBoardMock});
 
 
 await b.close();

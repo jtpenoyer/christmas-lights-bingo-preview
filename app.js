@@ -161,7 +161,7 @@ function openCard(c,verify,problems){stopCardSync();remotePrimary=null;remoteTri
  var gh='',its=cellItems();
  its.forEach(function(t,i){if(t===null){gh+='<div class="cell free marked" data-i="'+i+'"><div class="txt"><span class="em">'+esc(pc('free_icon'))+'</span>'+esc(pc('free_text'))+'</div></div>'}else{var p=splitEmoji(t);gh+='<div class="cell" data-i="'+i+'"><div class="txt">'+(p.e?'<span class="em">'+esc(p.e)+'</span>':'')+'<span class="lbl" data-p="'+esc(p.t)+'" data-h="'+esc(softHyph(p.t))+'">'+esc(p.t)+'</span></div></div>'}});
  $('#grid').innerHTML=gh;
- resetCardFlip();render();layoutCard();setupFinaleForCard();renderSyncHealth(typeof BingoBoard!=='undefined'&&BingoBoard.getSyncHealth?BingoBoard.getSyncHealth().state:'');refreshRadioUrl();if(!verifyMode){queueBoardReport();startCardSync();}
+ resetCardFlip();render();layoutCard();setupFinaleForCard();renderSyncHealth(typeof BingoBoard!=='undefined'&&BingoBoard.getSyncHealth?BingoBoard.getSyncHealth().state:'');refreshRadioUrl();syncRadioMetadataContext();if(!verifyMode){queueBoardReport();startCardSync();}
  if(!verifyMode&&!S.seenHelp&&!S.locked&&!S.qStart){S.seenHelp=true;save();setTimeout(showHelp,350)}
  if(!verifyMode&&!S.locked&&S.qStart)setTimeout(resumeTrivia,400);
 }
@@ -801,10 +801,54 @@ function radioClearTimers(){clearTimeout(radio.retry);radio.retry=null;clearTime
 function radioIsCurrent(){var a=radioAudio();return !!a&&a.getAttribute('src')===radio.src&&!!radio.src}
 function radioSetState(s){radio.state=s;renderRadio()}
 function radioMediaState(s){if('mediaSession' in navigator){try{navigator.mediaSession.playbackState=s}catch(e){}}}
-var RADIO_ART='data:image/svg+xml;charset=utf-8,'+encodeURIComponent('<svg xmlns="http://www.w3.org/2000/svg" width="512" height="512" viewBox="0 0 512 512"><rect width="512" height="512" rx="64" fill="#0f3d22"/><circle cx="256" cy="270" r="170" fill="#14532d"/><polygon points="256,90 350,250 162,250" fill="#1f8a4c"/><polygon points="256,160 380,340 132,340" fill="#27a85e"/><polygon points="256,230 410,430 102,430" fill="#2ecc71"/><rect x="232" y="420" width="48" height="50" fill="#7a4a1e"/><polygon points="256,40 268,68 298,70 275,89 283,118 256,102 229,118 237,89 214,70 244,68" fill="#f5c542"/></svg>');
+var updateRadioMediaMetadata=CP.createMediaMetadataUpdater();
+var radioMediaEnabled=false;
+var nowPlayingTracker=null;
+function radioNowPlayingContext(){
+ if(C&&!(tamper&&tamper.length))return {event:C.event,test:qTestMode()};
+ if(!C&&radio.wanted)return {event:EVENT_CONFIG.event_id,test:qTestMode()};
+ return null;
+}
+function applyRadioMediaMetadata(){
+ if(!radioMediaEnabled)return;
+ var data=nowPlayingTracker?nowPlayingTracker.current():null;
+ updateRadioMediaMetadata(data,PACK,window.location.href);
+}
+function radioMetadataMatches(e){
+ var c=radioNowPlayingContext();
+ return !!c&&typeof BingoBoard!=='undefined'&&BingoBoard.eventKey(c.event)===BingoBoard.eventKey(e.event)&&!!c.test===!!e.test;
+}
+if(typeof BingoBoard!=='undefined'&&BingoBoard.createNowPlayingTracker){
+ nowPlayingTracker=BingoBoard.createNowPlayingTracker({
+   getContext:radioNowPlayingContext,
+   onData:function(){applyRadioMediaMetadata()},
+   onReset:function(){applyRadioMediaMetadata()}
+ });
+ BingoBoard.onVisiblePoll(function(e){
+   if(document.visibilityState!=='visible'||!radioMetadataMatches(e))return;
+   if(e.resumed){refreshRadioMetadataOnVisible();return}
+   if(radio.wanted)nowPlayingTracker.refresh(false);
+ });
+}
+function refreshRadioMetadataOnVisible(){
+ if(document.visibilityState!=='visible'||!nowPlayingTracker)return;
+ if(radio.wanted||(C&&!verifyMode&&!(tamper&&tamper.length)))nowPlayingTracker.refresh(true);
+}
+function radioMetadataPlaybackStarted(){
+ if(!radio.wanted||!radioIsCurrent()||!nowPlayingTracker)return;
+ /* A failed request is retried at the normal throttle interval. */
+ nowPlayingTracker.start();
+}
+function syncRadioMetadataContext(){
+ if(!nowPlayingTracker)return;
+ nowPlayingTracker.sync();
+ applyRadioMediaMetadata();
+ if(radio.wanted)nowPlayingTracker.start();
+}
 function setupRadioMediaSession(){
   if(!('mediaSession' in navigator))return;
-  try{navigator.mediaSession.metadata=new MediaMetadata({title:pc('radio_title'),artist:pc('radio_artist'),album:pc('radio_album'),artwork:[{src:RADIO_ART,sizes:'512x512',type:'image/svg+xml'}]})}catch(e){}
+  radioMediaEnabled=true;
+  applyRadioMediaMetadata();
   var handlers={play:function(){radioStart()},pause:function(){radioStop()},stop:function(){radioStop()}};
   Object.keys(handlers).forEach(function(k){try{navigator.mediaSession.setActionHandler(k,handlers[k])}catch(e){}});
 }
@@ -860,7 +904,12 @@ function radioStop(){
 function radioToggle(){if(radio.wanted)radioStop();else radioStart()}
 function wireRadioAudio(){
   var a=radioAudio();if(!a||radio.wired)return;radio.wired=true;
-  a.addEventListener('playing',function(){if(!radio.wanted||!radioIsCurrent())return;radioClearTimers();radio.live=true;radio.attempt=0;radioSetState('live');radioMediaState('playing')});
+  a.addEventListener('playing',function(){if(!radio.wanted||!radioIsCurrent())return;radioClearTimers();radio.live=true;radio.attempt=0;radioSetState('live');radioMediaState('playing');radioMetadataPlaybackStarted()});
+  a.addEventListener('play',radioMetadataPlaybackStarted);
+  a.addEventListener('timeupdate',function(){
+    if(!radio.wanted||!radio.live||!radioIsCurrent()||a.paused||a.ended||!nowPlayingTracker)return;
+    nowPlayingTracker.refresh(false);
+  });
   a.addEventListener('waiting',function(){if(!radio.wanted||!radioIsCurrent())return;if(radio.live)radioSetState('buffering');clearTimeout(radio.watchdog);
     radio.watchdog=setTimeout(function(){radio.watchdog=null;if(radio.wanted&&(a.readyState<3||!radio.live))radioScheduleReconnect('buffering > 5s')},RADIO_WATCHDOG_MS)});
   ['canplay','canplaythrough'].forEach(function(ev){a.addEventListener(ev,function(){if(radio.live)clearTimeout(radio.watchdog)})});
@@ -901,6 +950,7 @@ function renderRadio(){
 function refreshRadioUrl(){var u=resolveRadioUrl();if(u!==radio.url&&!radio.wanted){radio.url=u}else if(u&&!radio.url){radio.url=u}renderRadio()}
 function initRadio(){
   wireRadioAudio();
+  document.addEventListener('visibilitychange',refreshRadioMetadataOnVisible);
   radio.url=resolveRadioUrl();
   var btn=$('#btnRadioToggle');
   if(btn)btn.addEventListener('click',function(e){e.preventDefault();radioToggle()});
