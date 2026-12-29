@@ -396,7 +396,20 @@ function getCardContentsLocal(rows,event,cardId,test,wt){
 function notStarted(){return {ok:false,status:400,error:'game_not_started',code:'P0001'}}
 function listControlStatus(rows,event,test){
   var cs=controlsOf(rows);
-  return cs.filter(function(c){return (event==null||c.eventKey===eventKey(event))&&(test==null||!!c.test===!!test)}).map(controlStatusRow);
+  return cs.filter(function(c){return (event==null||c.eventKey===eventKey(event))&&(test==null||!!c.test===!!test)}).map(function(c){
+    var out=controlStatusRow(c);
+    out.bingo_count=finaleBingoCount(rows,c);
+    out.skip_finale_ack=c.skipAt&&c.skipAck||null;
+    return out;
+  });
+}
+function finaleBingoCount(rows,c){
+ var seen={},n=0;
+ for(var i=0;i<rows.length;i++){
+  var r=rows[i];
+  if(r.locked&&r.eventKey===c.eventKey&&r.event===c.event&&!!r.test===!!c.test&&!seen['c'+r.id]){seen['c'+r.id]=1;n++}
+ }
+ return n;
 }
 function triggerSkipLocal(rows,event,cardId,test,token,deviceId){
   var ev=clipEvent(event),tok=String(token||'').trim().toLowerCase(),cs=controlsOf(rows),i,r=null;
@@ -405,6 +418,8 @@ function triggerSkipLocal(rows,event,cardId,test,token,deviceId){
   for(i=0;i<cs.length;i++)if(cs[i].eventKey===eventKey(ev)&&!!cs[i].test===!!test)r=cs[i];
   if(!r||r.adminCardId!==String(cardId)||r.adminTokenHash!==sha256HexLocal(tok))return deny;
   if(r.skipAt)return {ok:true,status:200,data:{triggered:true,already_triggered:true,skip_to_finale_at:r.skipAt,skip_to_finale_seq:r.seq,request_id:controlRequestId(r)}};
+  if(r.gate&&!r.startedAt)return {ok:false,status:400,error:'game_not_started: Skip to Finale unlocks after the 3rd bingo (awards).',code:'P0001'};
+  if(finaleBingoCount(rows,r)<3)return {ok:false,status:400,error:'finale_requires_3_bingos: Skip to Finale unlocks after the 3rd bingo (awards).',code:'P0001'};
   r.skipAt=new Date().toISOString();r.seq=(r.seq||0)+1;r.device=deviceId?String(deviceId).slice(0,80):null;r.updatedAt=r.skipAt;
   return {ok:true,status:200,data:{triggered:true,already_triggered:false,skip_to_finale_at:r.skipAt,skip_to_finale_seq:r.seq,request_id:controlRequestId(r)}};
 }
@@ -1107,7 +1122,7 @@ function requestNowPlaying(key,test){
  var c=config(),p=activeProvider();
  if(p!=='supabase'&&p!=='mock')return Promise.resolve({ok:true,status:200,data:null});
  var base=p==='mock'?c.mockUrl:c.supabaseUrl,anon=p==='mock'?(c.supabaseAnonKey||'local'):c.supabaseAnonKey;
- var u=String(base).replace(/\/$/,'')+'/rest/v1/event_control_status?event_key=eq.'+encodeURIComponent(key)+'&test=eq.'+(test?'true':'false')+'&select='+NOW_PLAYING_FIELDS+','+START_FIELDS+'&limit=1';
+ var u=String(base).replace(/\/$/,'')+'/rest/v1/event_control_status?event_key=eq.'+encodeURIComponent(key)+'&test=eq.'+(test?'true':'false')+'&select='+NOW_PLAYING_FIELDS+','+START_FIELDS+',bingo_count,skip_finale_ack&limit=1';
  var opts={headers:{'apikey':anon||'local','Authorization':'Bearer '+(anon||'local')}};
  var controller=null,timer=null;
  if(typeof AbortController!=='undefined'){
@@ -1198,7 +1213,7 @@ function requestEventControlStatus(event,test){
     catch(e){return Promise.resolve({ok:false,status:0,error:String(e&&e.message||e)})}
   }
   var base=(p==='mock')?c.mockUrl:c.supabaseUrl,anon=(p==='mock')?(c.supabaseAnonKey||'local'):c.supabaseAnonKey;
-  var u=String(base).replace(/\/$/,'')+'/rest/v1/event_control_status?event=eq.'+encodeURIComponent(eventName(event))+'&test=eq.'+(test?'true':'false')+'&select=event_key,test,event,skip_to_finale_at,skip_to_finale_seq,updated_at,'+NOW_PLAYING_FIELDS+','+START_FIELDS+'&limit=1';
+  var u=String(base).replace(/\/$/,'')+'/rest/v1/event_control_status?event=eq.'+encodeURIComponent(eventName(event))+'&test=eq.'+(test?'true':'false')+'&select=event_key,test,event,skip_to_finale_at,skip_to_finale_seq,updated_at,'+NOW_PLAYING_FIELDS+','+START_FIELDS+',bingo_count,skip_finale_ack&limit=1';
   return fetch(u,{headers:{'apikey':anon||'local','Authorization':'Bearer '+(anon||'local')}}).then(function(res){
     if(!res.ok)return {ok:false,status:res.status,error:'status failed '+res.status};
     return res.json().then(function(rows){

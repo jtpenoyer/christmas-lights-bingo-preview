@@ -1077,10 +1077,12 @@ for(const [n,w,h] of headerVps){
   const adm=await p.evaluate(()=>({hidden:document.querySelector('#btnFinale').classList.contains('hidden'),text:document.querySelector('#btnFinale').textContent,at:window.__bingo.adminTok()}));
   ok('M3 admin: admin card test link shows Skip to Finale button',!adm.hidden&&/Skip to Finale/.test(adm.text)&&/^[0-9a-f]{32}$/.test(adm.at),JSON.stringify(adm));
   await p.screenshot({path:SS+'m3-admin-card.png'});
+  ok('M3 admin: Skip to Finale is visible but disabled before three bingos',await p.locator('#btnFinale').isDisabled()&&await p.locator('#finaleHint').textContent()==='Unlocks after the 3rd bingo (awards).');
+  await require('./finale-fixtures.js').unlockDemoFinale(p);
   // cancel at step 1
   await (async()=>{await ensureBack(p,'#btnFinale');await p.tap('#btnFinale');await p.waitForTimeout(200)})();
   const step1=await p.evaluate(()=>{const m=document.querySelector('.modal');return m?m.textContent:''});
-  ok('M3 admin: first confirmation explains the finale is cued immediately',/Skip to Finale/.test(step1)&&/immediately|right away/.test(step1),step1.slice(0,160));
+  ok('M3 admin: first confirmation says Skip to Finale only works during awards',/Skip to Finale/.test(step1)&&/only works during awards/.test(step1)&&/the DJ/.test(step1)&&!/DJ Santa|right away|immediately/.test(step1),step1.slice(0,200));
   await p.locator('.modal [data-act=no]').tap();await p.waitForTimeout(200);
   ok('M3 admin: cancelling step 1 does not trigger',/Skip to Finale/.test(await p.locator('#btnFinale').textContent()));
   await (async()=>{await ensureBack(p,'#btnFinale');await p.tap('#btnFinale');await p.waitForTimeout(200)})();
@@ -1123,13 +1125,17 @@ for(const [n,w,h] of headerVps){
     const B=window.BingoBoard,ev='2026 M3 Status Christmas Lights';
     await B.postRegister({event:ev,adminCardId:cards[1].id,adminToken:cards[1].at,adminTokenTest:cards[1].atTest,cards:cards.map(c=>({id:c.id,team:c.team,goal:c.goal,theme:c.theme,needed:c.needed,marked:c.marked,free:!!c.free,items:c.items,wt:c.wt,wtTest:c.wtTest}))},'demo');
     const before=await B.fetchEventControlStatus(ev,true);
+    const demo=JSON.parse(localStorage.getItem('xlb:board:demo'));
+    const base=demo._all.find(r=>r.event===ev&&r.test);
+    for(let i=0;i<3;i++)demo._all.push(Object.assign({},base,{id:'FB'+i,team:'Bingo Team '+i,needed:0,locked:true,lockMs:Date.now()+i}));
+    localStorage.setItem('xlb:board:demo',JSON.stringify(demo));
     const t=await B.postSkipToFinale(ev,cards[1].id,true,cards[1].atTest,'dev_e2e');
     const after=await B.fetchEventControlStatus(ev,true);
     const live=await B.fetchEventControlStatus(ev,false);
     return {before:before.data,t:t.data,after:after.data,live:live.data};
   },genCardsM3);
-  const cols='event,event_key,game_started,game_started_at,request_id,skip_to_finale,skip_to_finale_at,skip_to_finale_seq,start_gate_enabled,start_request_id,start_seq,test,triggered_at,updated_at';
-  ok('M3 status: event_control_status exposes exactly the aligned public columns (9 original + 5 starting gun)',!!st.after&&Object.keys(st.after).sort().join(',')===cols&&Object.keys(st.before).sort().join(',')===cols,JSON.stringify(st.after&&Object.keys(st.after).sort()));
+  const cols='bingo_count,event,event_key,game_started,game_started_at,request_id,skip_finale_ack,skip_to_finale,skip_to_finale_at,skip_to_finale_seq,start_gate_enabled,start_request_id,start_seq,test,triggered_at,updated_at';
+  ok('M3 status: event_control_status exposes exactly the aligned public columns (9 original + 5 starting gun + 2 finale gate)',!!st.after&&Object.keys(st.after).sort().join(',')===cols&&Object.keys(st.before).sort().join(',')===cols,JSON.stringify(st.after&&Object.keys(st.after).sort()));
   ok('M3 status: before trigger skip_to_finale=false and request_id/triggered_at are null',st.before.skip_to_finale===false&&st.before.request_id===null&&st.before.triggered_at===null,JSON.stringify(st.before));
   ok('M3 status: after trigger skip_to_finale=true, triggered_at=skip_to_finale_at, request_id=<event_key>:test:<seq>',st.after.skip_to_finale===true&&st.after.triggered_at===st.after.skip_to_finale_at&&st.after.request_id===st.after.event_key+':test:'+st.after.skip_to_finale_seq&&st.t.request_id===st.after.request_id,JSON.stringify({after:st.after,t:st.t}));
   ok('M3 status: live row stays untriggered when only the test admin card triggers',st.live&&st.live.skip_to_finale===false&&st.live.request_id===null,JSON.stringify(st.live));
@@ -1276,6 +1282,7 @@ for(const [n,w,h] of headerVps){
   ok('FLIP back: preview closes and the card stays flipped',await p.locator('#lbPreviewModal').count()===0&&await p.evaluate(()=>window.__bingo.isCardFlipped()));
 
   // admin skip modal from the back face: open step 1 and cancel
+  await require('./finale-fixtures.js').unlockDemoFinale(p);
   await p.locator('#btnFinale').scrollIntoViewIfNeeded();
   await p.locator('#btnFinale').tap();await p.waitForTimeout(250);
   ok('FLIP back: Skip to Finale opens its first confirmation step',await p.locator('#btnFinaleNext').count()===1);
@@ -1985,6 +1992,7 @@ await require('/workspace/christmas-bingo/tests/starting-gun-e2e.js')({b,ok,BASE
 await require('/workspace/christmas-bingo/tests/admin-layout-e2e.js')({b,ok,BASE,createBoardMock});
 await require('/workspace/christmas-bingo/tests/start-gate-paint-e2e.js')({b,ok,BASE,createBoardMock});
 await require('/workspace/christmas-bingo/tests/start-button-stable-e2e.js')({b,ok,BASE,createBoardMock});
+await require('/workspace/christmas-bingo/tests/finale-gate-e2e.js')({b,ok,BASE,createBoardMock});
 
 
 await b.close();

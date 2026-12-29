@@ -43,7 +43,7 @@ The organizer password is required only for event and card setup (registering ca
 
 - **Bidirectional sync:** Card marks and item changes sync per cell through Supabase, and are also saved locally. Offline updates queue and retry when the connection returns. Only one primary device can Lock In and answer trivia; players can hand that role over to another device.
 - **Signed links:** Card links (`#c=<payload>&s=<hmac16>`) use HMAC-SHA256 to detect tampering. A modified card shows a **MODIFIED CARD** banner. Read-only verification links never include the card's write token.
-- **Skip to Finale:** A single designated admin card controls the finale. It reads `event_control_status` and can trigger Skip to Finale once through `trigger_skip_to_finale`, after confirmation.
+- **Skip to Finale:** A single designated admin card controls the finale. It reads `event_control_status` and can trigger Skip to Finale once through `trigger_skip_to_finale`, after two confirmations. The button stays disabled until the game has started and three cards have locked in a bingo for that event and test/live mode (`bingo_count`, added by `migrations/v8_finale_bingo_gate.sql`). Skip to Finale only works during awards: a rejected or ignored DJ acknowledgement (`skip_finale_ack`) shows that message.
 - **Live leaderboard:** Available as the standalone `leaderboard.html` and embedded on the back of each card. Finished teams rank first by earliest Lock In, followed by teams with the fewest squares remaining. The board never shows another team's card items or trivia questions. Test-mode cards use a separate test board.
 
 ## Mobile UX and performance

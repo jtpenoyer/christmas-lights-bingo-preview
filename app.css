@@ -510,3 +510,4 @@ body.pack-no-snow .snow{display:none!important}
 /* Starting gun first paint: html.sg-wait is set by the inline head script before the body renders. */
 html.sg-wait #grid{visibility:hidden!important}
 html.sg-wait #startWait,html.sg-wait #startWait.hidden{display:flex!important}
+#adminSec .btn.finalebtn.locked{background:#dddbe2;color:#5f5a68;border:2px solid #c8c4d0;box-shadow:none;opacity:1;cursor:default;transform:none}
