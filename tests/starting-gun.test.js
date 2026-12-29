@@ -88,6 +88,9 @@ module.exports=async function(report){
     ok('metadata-only response does not reveal a waiting card',themed.ctx.waitingPanelShown());
     themed.ctx.applyStartStatus({start_gate_enabled:true,game_started:true,game_started_at:'2026-12-28T20:00:00Z'});
     ok('transition to started reveals grid with animation and reports once',!themed.ctx.waitingPanelShown()&&themed.el('#board').classList.contains('gun-reveal')&&themed.ctx.reports===1);
+    ok('pack has Start helper copy and started-at copy',CP.resolvePackCopy(pack,'start_hint')==='Reveals every card at once. Confirm required.'&&CP.resolvePackCopy(pack,'started_at_hint',{time:'21:04'})==='Started at 21:04');
+    const fallback=harness({},true);
+    ok('Start helper copy has a generic default',fallback.ctx.startCopy('start_hint')==='Reveals every card at once. Confirm required.'&&fallback.ctx.startCopy('started_at_hint').includes('{time}'));
     const adm=harness({},true);adm.ctx.applyStartStatus({start_gate_enabled:true,game_started:false});
     ok('admin sees its grid but cannot mark before start',!adm.ctx.waitingPanelShown()&&adm.ctx.marksBlockedByStart());
   }catch(e){ok('starting gun unit completed',false,e&&e.stack||String(e))}

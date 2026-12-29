@@ -151,9 +151,13 @@ module.exports=async function startingGunE2E({b,ok,BASE,createBoardMock}){
   await ap.locator('#btnStartGame').click();await wait(300);
   await ap.locator('#btnStartConfirm').click();await wait(800);
   ast=await state(ap);
-  await check('confirming starts the game and shows "Game started HH:MM"',()=>{
-    assert(mock.store.controls().find(c=>c.event===ev&&c.test).startedAt);
-    assert(/Game started \d\d:\d\d/.test(ast.startBtn.text),ast.startBtn.text);
+  await check('confirming starts the game and shows disabled "Game started ✓" with the 24h start time',async()=>{
+    const c=mock.store.controls().find(c=>c.event===ev&&c.test);
+    assert(c.startedAt);
+    assert.equal(ast.startBtn.text,'Game started ✓');
+    assert.equal(ast.startBtn.disabled,true);
+    const time=await ap.evaluate(ms=>{const d=new Date(ms);return String(d.getHours()).padStart(2,'0')+':'+String(d.getMinutes()).padStart(2,'0')},Date.parse(c.startedAt));
+    assert.equal(await ap.locator('#startGameHint').textContent(),'Started at '+time);
   });
   await pp.bringToFront();
   await pp.waitForFunction(()=>!document.getElementById('board').classList.contains('start-waiting'),null,{timeout:4000}).catch(()=>{});
