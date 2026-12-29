@@ -104,7 +104,7 @@ function radioExtras(){
  if(CP.isStreamKey(k))out+='&sk='+k;
  return out;
 }
-function resignCard(){delete C.raw;var extras=location.hash.indexOf('#c=')===0?radioExtras():'';try{history.replaceState(null,'',location.pathname+location.search+'#'+cardFrag(C)+qExtras()+adminExtras()+extras)}catch(e){location.hash=cardFrag(C)+qExtras()+adminExtras()+extras}C.raw=encodeCard(C)}
+function resignCard(){delete C.raw;var extras=location.hash.indexOf('#c=')===0?radioExtras()+startGateExtras():'';try{history.replaceState(null,'',location.pathname+location.search+'#'+cardFrag(C)+qExtras()+adminExtras()+extras)}catch(e){location.hash=cardFrag(C)+qExtras()+adminExtras()+extras}C.raw=encodeCard(C)}
 function cellToItem(i){if(C.free){if(i===12)return -1;return i>12?i-1:i}return i}
 function lastSwappable(){var ord=S.markOrder||[];for(var k=ord.length-1;k>=0;k--){var i=ord[k];if(S.marks[i]&&!(C.free&&i===12))return i}
  for(var i=24;i>=0;i--)if(S.marks[i]&&!(C.free&&i===12))return i;return -1}
@@ -544,6 +544,7 @@ async function generateCards(){readGen();var gErr=$('#gGenErr');if(gErr){gErr.cl
  var keyEvent=EVENT_CONFIG.event_id;
  if(typeof BingoBoard!=='undefined'&&BingoBoard.postRegister){
    var payload={event:G.event,orgKeyHash:G.codeKey?sha256HexStr(G.codeKey):null,cards:cards.map(function(c){return {id:c.id,team:c.team,goal:c.goal,theme:c.theme,needed:c.needed,marked:c.marked,free:!!c.free,items:c.items.slice(),wt:c.wt,wtTest:c.wtTest}})};if(adminCard){payload.adminCardId=adminCard.id;payload.adminToken=adminCard.at;payload.adminTokenTest=adminCard.atTest;payload.startGate=startGateWanted()};
+   G.startGate=!!adminCard&&startGateWanted();
    var reg=await BingoBoard.postRegister(payload,adminPw());
    if(!reg||!reg.ok){
      if(reg&&(reg.status===401||reg.status===403)){toast('Generator password was rejected.');setAdminPw('');showGenerator();return}
@@ -572,13 +573,13 @@ function renderCards(){var p=$('#cardsPanel');if(typeof renderGenStreamKey==='fu
 function adminTokOk(t){return /^[0-9a-f]{32}$/.test(String(t||''))}
 function radioLinkExtra(){var u=radioNormalizeUrl(G&&G.stream);return u?'&stream='+encodeURIComponent(u):''}
 function streamKeyLinkExtra(c,test){var k=c&&(test?c.skTest:c.sk);return CP.isStreamKey(k)?'&sk='+k:''}
-function linkFor(c){var u=cardUrl(c,G.base||DEFAULT_BASE);return ((c&&adminTokOk(c.at))?u+'&at='+c.at:u)+radioLinkExtra()+streamKeyLinkExtra(c,false)}
+function linkFor(c){var u=cardUrl(c,G.base||DEFAULT_BASE);return ((c&&adminTokOk(c.at))?u+'&at='+c.at:u)+radioLinkExtra()+streamKeyLinkExtra(c,false)+startGateLinkExtra()}
 function inviteText(c){return pc('invite_emoji')+' Your '+c.event+' card for '+c.team+'! Goal: '+GOALS[c.goal].name+'. Tap to open (one card per car, keep this link):'}
 function genAction(a,i){var c=G.cards[i];
  if(a==='share')shareOrCopy({title:c.event+' – '+c.team,text:inviteText(c),url:linkFor(c)});
  else if(a==='copy')copyText(linkFor(c)).then(function(ok){toast(ok?'📋 Link copied for '+c.team:'Copy failed')});
- else if(a==='open')location.hash=cardFrag(c,c.wt)+(adminTokOk(c.at)?'&at='+c.at:'')+radioLinkExtra()+streamKeyLinkExtra(c,false);
- else if(a==='opentest')location.hash=cardFrag(c,c.wtTest)+'&qtest=1'+(adminTokOk(c.atTest)?'&at='+c.atTest:'')+radioLinkExtra()+streamKeyLinkExtra(c,true);
+ else if(a==='open')location.hash=cardFrag(c,c.wt)+(adminTokOk(c.at)?'&at='+c.at:'')+radioLinkExtra()+streamKeyLinkExtra(c,false)+startGateLinkExtra();
+ else if(a==='opentest')location.hash=cardFrag(c,c.wtTest)+'&qtest=1'+(adminTokOk(c.atTest)?'&at='+c.atTest:'')+radioLinkExtra()+streamKeyLinkExtra(c,true)+startGateLinkExtra();
  else if(a==='qr'){var u=linkFor(c),svg;var qi=qrInfo(u);try{svg=QR.svg(u,{ecl:u.length>900?0:1})+(qi.ok?'':'<p class="qrwarn">⚠️ This QR is very dense ('+qi.len+' characters) and may not scan. Use Share instead.</p>')}catch(e){svg='<p class="qrwarn">⚠️ Link too long for a QR code ('+u.length+' characters). Use Share instead.</p>'}
   modal('<h2 style="font-size:28px">'+esc(c.team)+'</h2><p class="hint">Scan with the phone camera to open this card</p><div class="qrbox">'+svg+'</div><div class="row"><button class="btn big" data-act="close">Done</button></div>',function(a,m){m.remove()}).dataset.soft=1}}
 async function shareAll(){var t=pc('share_all_emoji')+' '+G.event+' cards (one per car, each family taps their own link):\n\n'+G.cards.map(function(c){return c.team+':\n'+linkFor(c)}).join('\n\n');
@@ -620,10 +621,22 @@ function wipeAllPrompt(){
 var START_COPY_DEFAULTS={waiting_title:'🏁 Waiting for the starting gun…',waiting_body:'Your card is ready. The squares appear for every team when the host starts the game.',start_button:'🚦 Start the Game',start_done:'Game started ✓',start_hint:'Reveals every card at once. Confirm required.',started_at_hint:'Started at {time}'};
 function startCopy(k){var v='';try{v=pc(k)}catch(e){}return v||START_COPY_DEFAULTS[k]||''}
 function startGateWanted(){var el=$('#gStartGate');return !el||!!el.checked}
+/* Gate hint (g=1) lives outside the signed payload, so existing signatures keep verifying. */
+function startGateLinkExtra(){return G&&G.startGate?'&g=1':''}
+function startHintInLink(){try{return /(?:^|[?#&])g=1(?:&|$)/.test(location.hash||'')}catch(e){return false}}
+function startGateExtras(){
+ if(startHintInLink())return '&g=1';
+ try{var m=readStartCache();if(m&&m.gated)return '&g=1'}catch(e){}
+ return '';
+}
 /* Per card+mode memory of the last known start state, so a reload keeps a waiting card hidden
    (and an already revealed card revealed) even before the first status read. */
 var startGun={card:null,known:false,gated:false,started:true,at:null,seq:0,revealed:false,contentsChecked:false};
 function startStoreKey(){return C?('xlb:start:'+C.event+'|'+C.id+(qTestMode()?':test':'')):''}
+/* Last known start state per event (and test mode), shared by every card of that event. */
+function startEventKey(){return C?('xlb:start:ev:'+C.event+(qTestMode()?':test':'')):''}
+function readStartCache(){if(!C)return null;var m=lsGet(startEventKey(),null);return m||lsGet(startStoreKey(),null)}
+function saveStartCache(v){lsSet(startStoreKey(),v);lsSet(startEventKey(),v)}
 function startGunApplies(){return !!C&&!verifyMode&&!(tamper&&tamper.length)}
 function startGunIsAdmin(){return adminCardEligible()}
 /* Marks are blocked for everyone, including the admin card, while gated and not started. */
@@ -632,8 +645,19 @@ function marksBlockedByStart(){
   if(!startGun.known){var m=lsGet(startStoreKey(),null);return !!(m&&m.gated&&!m.started)}
   return startGun.gated&&!startGun.started;
 }
-/* Players see the waiting panel; the admin card can see its own squares before the start. */
-function waitingPanelShown(){return marksBlockedByStart()&&!startGunIsAdmin()}
+/* Every card, the admin card included, shows the waiting panel until the game starts.
+   Before the server answers: a cached started state reveals at once; a cached gated/not-started
+   state or the link's gate hint (g=1) keeps the card hidden; legacy links without either render. */
+function waitingPanelShown(){
+  if(!startGun||!startGunApplies()||startGun.card!==C)return false;
+  if(startGun.known)return startGun.gated&&!startGun.started;
+  var m=readStartCache();
+  if(m)return !!m.gated&&!m.started;
+  return startHintInLink();
+}
+function syncPrePaintGate(waiting){
+  try{var h=document.documentElement;if(h&&h.classList)h.classList.toggle('sg-wait',!!waiting)}catch(e){}
+}
 function gameStartedFromStatus(row){
   if(typeof BingoBoard!=='undefined'&&BingoBoard.gameStartedFromStatus)return BingoBoard.gameStartedFromStatus(row);
   if(!row)return true;
@@ -644,6 +668,7 @@ function renderStartingGun(animate){
   var board=$('#board'),panel=$('#startWait');
   if(!board)return;
   var waiting=waitingPanelShown();
+  syncPrePaintGate(waiting);
   board.classList.toggle('start-waiting',waiting);
   if(panel){
     panel.classList.toggle('hidden',!waiting);
@@ -673,13 +698,17 @@ function applyStartStatus(row){
   /* Ignore partial metadata-only responses; they say nothing about the starting gun. */
   if(row&&row.start_gate_enabled===undefined&&row.game_started===undefined&&
      (row.now_playing_kind!==undefined||row.now_playing_title!==undefined)&&!('skip_to_finale_at' in row))return;
+  /* A missing row is not a confirmation for a card that was issued as gated (g=1) or last
+     seen gated: keep the last known state instead of treating it as a legacy ungated event. */
+  if(!row&&(startHintInLink()||(startGun.known&&startGun.gated)||((readStartCache()||{}).gated)))return;
+  if(typeof noteStartButtonStatus==='function')noteStartButtonStatus(row);
   var wasWaiting=waitingPanelShown(),wasBlocked=marksBlockedByStart();
   startGun.known=true;
   startGun.gated=!!(row&&row.start_gate_enabled);
   startGun.started=gameStartedFromStatus(row);
   startGun.at=row&&row.game_started_at||null;
   startGun.seq=row&&+row.start_seq||0;
-  lsSet(startStoreKey(),{gated:startGun.gated,started:startGun.started,at:startGun.at});
+  saveStartCache({gated:startGun.gated,started:startGun.started,at:startGun.at});
   var reveal=wasWaiting&&!waitingPanelShown();
   renderStartingGun(reveal);
   if(wasBlocked&&!marksBlockedByStart()){queueBoardReport()}
@@ -710,12 +739,29 @@ function checkStoredContents(){
 function setupStartingGun(){
   startGun={card:C,known:false,gated:false,started:true,at:null,seq:0,revealed:false,contentsChecked:false};
   startBusy=false;
+  if(typeof seedStartButton==='function')seedStartButton();
   renderStartingGun(false);
-  if(!startGunApplies())return;
+  if(!startGunApplies()){syncPrePaintGate(false);return}
   /* Players without a write token cannot poll card state; read the start flag once on open. */
   if(!boardWriteKey())refreshStartStatus();
 }
 var startPollHooked=false;
+/* bfcache restore and tab resume: re-apply the local gate decision before the next paint,
+   then re-check the server. A not-started card never shows its grid on restore. */
+function recheckStartGateOnResume(fetchStatus){
+  if(!C)return;
+  if(!startGunApplies()){syncPrePaintGate(false);return}
+  if(startGun.card!==C)return;
+  renderStartingGun(false);
+  if(fetchStatus!==false)refreshStartStatus();
+}
+var startResumeHooked=false;
+function hookStartResume(){
+  if(startResumeHooked)return;startResumeHooked=true;
+  addEventListener('pageshow',function(e){if(e&&e.persisted)recheckStartGateOnResume()});
+  /* The visible-resume tick already reads event_control_status once; only re-apply the local gate decision here. */
+  document.addEventListener('visibilitychange',function(){if(document.visibilityState==='visible')recheckStartGateOnResume(false)});
+}
 function hookStartPoll(){
   if(startPollHooked||typeof BingoBoard==='undefined'||!BingoBoard.onEventControlStatus)return;
   startPollHooked=true;
@@ -733,25 +779,50 @@ function hookStartPoll(){
 
 // ---- Admin card: Start the Game ----
 var startBusy=false;
+/* Admin Start button: last confirmed gate/started state. Polls that are loading, fail, or
+   return nothing leave it unchanged, and the DOM is touched only when the rendered state changes. */
+var startBtnState={card:null,gated:false,started:false,at:null,sig:null};
+function seedStartButton(){
+  startBtnState={card:C,gated:false,started:false,at:null,sig:null};
+  if(!C)return;
+  var m=readStartCache();
+  if(m){startBtnState.gated=!!m.gated;startBtnState.started=!!m.started;startBtnState.at=m.at||null}
+  else if(startHintInLink()){startBtnState.gated=true;startBtnState.started=false}
+}
+function noteStartButtonStatus(row){
+  if(startBtnState.card!==C)seedStartButton();
+  if(!row){
+    /* No controls row confirms a legacy ungated event, unless this card was issued gated. */
+    if(!startHintInLink())startBtnState.gated=false;
+    return;
+  }
+  if(typeof row.start_gate_enabled!=='boolean'&&typeof row.game_started!=='boolean')return;
+  startBtnState.gated=!!row.start_gate_enabled;
+  startBtnState.started=gameStartedFromStatus(row);
+  startBtnState.at=row.game_started_at||null;
+}
+function setHiddenIfChanged(el,hide){if(el&&el.classList.contains('hidden')!==!!hide)el.classList.toggle('hidden',!!hide)}
 function renderStartButton(){
   var b=$('#btnStartGame');if(!b)return;
+  if(startBtnState.card!==C)seedStartButton();
   var admin=startGunIsAdmin()&&startGunApplies()&&startGun.card===C;
-  var gated=admin&&startGun.known&&startGun.gated;
-  if(admin&&!startGun.known){var m=lsGet(startStoreKey(),null);gated=!!(m&&m.gated)}
-  b.classList.toggle('hidden',!gated);
-  var group=$('#startGameGroup');if(group)group.classList.toggle('hidden',!gated);
-  if(!gated)return;
-  var started=startGun.known?startGun.started:!!(lsGet(startStoreKey(),null)||{}).started;
-  b.disabled=started||startBusy;
-  b.classList.toggle('done',started);
-  var at=startGun.at||(lsGet(startStoreKey(),null)||{}).at;
+  var gated=!!(admin&&startBtnState.gated);
+  var started=!!startBtnState.started;
+  var at=startBtnState.at;
   var txt=started?startCopy('start_done'):startCopy('start_button');
+  var h=started&&at&&fmtHM(at)?startCopy('started_at_hint').split('{time}').join(fmtHM(at)):startCopy('start_hint');
+  var sig=[gated,started,!!startBusy,txt,h,started?String(at||''):''].join('|');
+  if(sig===startBtnState.sig&&b.classList.contains('hidden')===!gated)return;
+  startBtnState.sig=sig;
+  setHiddenIfChanged(b,!gated);
+  setHiddenIfChanged($('#startGameGroup'),!gated);
+  if(!gated)return;
+  var dis=started||startBusy;
+  if(b.disabled!==dis)b.disabled=dis;
+  if(b.classList.contains('done')!==started)b.classList.toggle('done',started);
   if(b.textContent!==txt)b.textContent=txt;
   var hint=$('#startGameHint span');
-  if(hint){
-   var h=started&&at&&fmtHM(at)?startCopy('started_at_hint').split('{time}').join(fmtHM(at)):startCopy('start_hint');
-   if(hint.textContent!==h)hint.textContent=h;
-  }
+  if(hint&&hint.textContent!==h)hint.textContent=h;
 }
 function fmtHM(iso){var d=new Date(iso);if(isNaN(d.getTime()))return '';return (d.getHours()<10?'0':'')+d.getHours()+':'+(d.getMinutes()<10?'0':'')+d.getMinutes()}
 function startGamePrompt(){
@@ -773,7 +844,9 @@ async function doGameStart(){
   startBusy=false;
   if(r&&r.ok&&r.data&&r.data.started){
     startGun.known=true;startGun.started=true;startGun.at=r.data.game_started_at||new Date().toISOString();startGun.seq=+r.data.start_seq||startGun.seq;
-    lsSet(startStoreKey(),{gated:startGun.gated,started:true,at:startGun.at});
+    startGun.gated=true;saveStartCache({gated:true,started:true,at:startGun.at});
+    if(startBtnState.card!==C)seedStartButton();
+    startBtnState.gated=true;startBtnState.started=true;startBtnState.at=startGun.at;
     renderStartingGun(false);
     if(!marksBlockedByStart())queueBoardReport();
     toast(r.data.already_started?'✅ The game was already started.':'🚦 Game started — cards are live for every team!',3200);
@@ -1374,7 +1447,7 @@ function route(){var h=location.hash.slice(1),params={};h.split('&').forEach(fun
   if(params.w){var ww=params.w.split('.');v={m:ww[0],ts:ww[1]};if(params.ws!==sig('w|'+params.c+'|'+params.w))probs.push('The marks or lock-in time were edited.');
    var ts=+ww[1];if(!(ts>0)||(c.ct&&ts<c.ct-300000)||ts>Date.now()+300000)probs.push('The lock-in time is impossible for this card.')}
   openCard(c,v,probs);commit.wasWin=!!goalResult();return}catch(e){console.error(e);alert('Sorry, this bingo card link looks broken or incomplete. Ask the organizer to resend it.')}}
- adminTok='';stopCardSync();C=null;startGun.card=null;renderStartingGun(false);resetCardFlip();renderSyncHealth('');renderFinaleButton();refreshRadioUrl();try{if(typeof BingoBoard!=='undefined'&&BingoBoard.setActiveCard)BingoBoard.setActiveCard(null)}catch(e){}document.body.classList.remove('test-mode');var tb=$('#testBanner');if(tb){tb.classList.add('hidden');tb.textContent=''}openGen()}
+ adminTok='';stopCardSync();C=null;startGun.card=null;renderStartingGun(false);syncPrePaintGate(false);resetCardFlip();renderSyncHealth('');renderFinaleButton();refreshRadioUrl();try{if(typeof BingoBoard!=='undefined'&&BingoBoard.setActiveCard)BingoBoard.setActiveCard(null)}catch(e){}document.body.classList.remove('test-mode');var tb=$('#testBanner');if(tb){tb.classList.add('hidden');tb.textContent=''}openGen()}
 function iconize(){try{var cv=document.createElement('canvas');cv.width=cv.height=180;var x=cv.getContext('2d');var g=x.createLinearGradient(0,0,0,180);g.addColorStop(0,'#d4142a');g.addColorStop(1,'#7d0b14');x.fillStyle=g;x.fillRect(0,0,180,180);x.font='110px serif';x.textAlign='center';x.textBaseline='middle';x.fillText(pc('icon_emoji'),90,96);
  var l=document.createElement('link');l.rel='apple-touch-icon';l.href=cv.toDataURL();document.head.appendChild(l);var l2=document.createElement('link');l2.rel='icon';l2.href=l.href;document.head.appendChild(l2)}catch(e){}}
 // wire up
@@ -1409,7 +1482,7 @@ document.addEventListener('DOMContentLoaded',function(){
  document.addEventListener('gesturestart',function(e){e.preventDefault()});
  addEventListener('pagehide',function(){if(qPromptOpen&&S&&S.qStart&&!S.locked){save()}});
  addEventListener('visibilitychange',function(){if(document.visibilityState==='hidden'&&qPromptOpen&&S&&S.qStart&&!S.locked)save()});
- hookStartPoll();if($('#btnStartGame'))$('#btnStartGame').addEventListener('click',startGamePrompt);iconize();initSyncHealth();initFlipCard();initRadio();if($('#btnFinale'))$('#btnFinale').addEventListener('click',skipFinalePrompt);route();
+ hookStartPoll();hookStartResume();if($('#btnStartGame'))$('#btnStartGame').addEventListener('click',startGamePrompt);iconize();initSyncHealth();initFlipCard();initRadio();if($('#btnFinale'))$('#btnFinale').addEventListener('click',skipFinalePrompt);route();
  if(document.fonts&&document.fonts.ready)document.fonts.ready.then(layoutCard);
 });
 window.__bingo={eventConfig:function(){return EVENT_CONFIG},activePack:function(){return PACK},renderAddons:renderAddons,toggleAddon:toggleAddon,get state(){return S},get card(){return C},layoutCard:layoutCard,setTheme:setTheme,GOALS:GOALS,encodeCard:encodeCard,decodeCard:decodeCard,cardFrag:cardFrag,linkFor:linkFor,sig:sig,hmacHex:hmacHex,smsHref:smsHref,orgHash:orgHash,orgKey:orgKey,qrInfo:qrInfo,DEFAULT_ITEMS:DEFAULT_ITEMS,

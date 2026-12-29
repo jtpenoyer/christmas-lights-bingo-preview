@@ -229,7 +229,7 @@ function generatorRuntime(unlocked=true){
    p_test_key_hash:crypto.createHash('sha256').update('f'.repeat(32)).digest('hex'),p_expires_at:expires},rows);
  env.renderCards=()=>env.renderGenStreamKey();
  vm.createContext(env);
- const names=['b64e','b64d','encodeCard','decodeCard','cardFrag','baseUrl','cardUrl','adminTokOk','radioLinkExtra','streamKeyLinkExtra','linkFor','radioNormalizeUrl','radioCardId','cardStreamKey','adminCardEligible','renderFinaleButton'];
+ const names=['b64e','b64d','encodeCard','decodeCard','cardFrag','baseUrl','cardUrl','adminTokOk','radioLinkExtra','streamKeyLinkExtra','startGateLinkExtra','linkFor','radioNormalizeUrl','radioCardId','cardStreamKey','adminCardEligible','renderFinaleButton'];
  const start=app.indexOf('var gskReveal=false'),end=app.indexOf('function initRadio(){');
  vm.runInContext(names.map(extract).join('\n')+'\n'+app.slice(start,end),env);
  return {env,$,calls,rows,B,run:s=>vm.runInContext(s,env)};

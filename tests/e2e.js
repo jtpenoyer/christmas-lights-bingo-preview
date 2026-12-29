@@ -1983,6 +1983,8 @@ await require('/workspace/christmas-bingo/tests/stream-key-e2e.js')({b,ok,BASE,c
 await require('/workspace/christmas-bingo/tests/starting-gun.test.js')((name,pass,err)=>ok('Start gun unit: '+name,pass,err));
 await require('/workspace/christmas-bingo/tests/starting-gun-e2e.js')({b,ok,BASE,createBoardMock});
 await require('/workspace/christmas-bingo/tests/admin-layout-e2e.js')({b,ok,BASE,createBoardMock});
+await require('/workspace/christmas-bingo/tests/start-gate-paint-e2e.js')({b,ok,BASE,createBoardMock});
+await require('/workspace/christmas-bingo/tests/start-button-stable-e2e.js')({b,ok,BASE,createBoardMock});
 
 
 await b.close();

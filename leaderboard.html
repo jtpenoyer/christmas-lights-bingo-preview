@@ -516,6 +516,10 @@ body.pack-no-snow .snow{display:none!important}
 #adminSec .adminhint span{display:inline-block;max-width:100%;white-space:nowrap}
 #adminSec .adminhint#finaleHint,#adminSec .adminhint#finaleHint span{white-space:normal;display:block}
 #adminSec .btn.startbtn.done{background:#dddbe2;color:#5f5a68;border:2px solid #c8c4d0;box-shadow:none;opacity:1;cursor:default;transform:none}
+
+/* Starting gun first paint: html.sg-wait is set by the inline head script before the body renders. */
+html.sg-wait #grid{visibility:hidden!important}
+html.sg-wait #startWait,html.sg-wait #startWait.hidden{display:flex!important}
 </style>
 <style>/* Leaderboard page — festive, readable on a phone, bold on a TV */
 html,body{height:100%}

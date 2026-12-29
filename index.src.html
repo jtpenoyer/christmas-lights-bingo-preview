@@ -11,6 +11,25 @@
 <meta name="format-detection" content="telephone=no">
 <title>Bingo</title>
 <style>/*CSS*/</style>
+<script>
+/* Starting gun: decide before first paint whether this card must open hidden.
+   Hidden when the link carries the gate hint (g=1) or the locally cached state for this
+   event says gated and not started, unless the cached state says the game already started. */
+(function(){try{
+ var h=location.hash||'';if(h.indexOf('c=')<0)return;
+ var q={},parts=h.slice(1).split('&'),i,k;
+ for(i=0;i<parts.length;i++){k=parts[i].indexOf('=');if(k>0)q[parts[i].slice(0,k)]=parts[i].slice(k+1)}
+ if(!q.c||q.w)return;
+ var test=/(?:^|[?#&])qtest=1(?:&|$)/.test(h)||/(?:^|[?&])qtest=1(?:&|$)/.test(location.search);
+ var b=q.c.replace(/-/g,'+').replace(/_/g,'/');while(b.length%4)b+='=';
+ var bin=atob(b),u=new Uint8Array(bin.length);for(i=0;i<bin.length;i++)u[i]=bin.charCodeAt(i);
+ var o=JSON.parse(new TextDecoder().decode(u)),ev=o.e||'';
+ var rd=function(key){try{var v=localStorage.getItem(key);return v?JSON.parse(v):null}catch(e){return null}};
+ var m=rd('xlb:start:ev:'+ev+(test?':test':''))||rd('xlb:start:'+ev+'|'+o.id+(test?':test':''));
+ var hide=m?(!!m.gated&&!m.started):(q.g==='1');
+ if(hide)document.documentElement.classList.add('sg-wait');
+}catch(e){}})();
+</script>
 </head>
 <body data-theme="sweater" data-bingo="a">
 <div id="app">
@@ -130,7 +149,7 @@
         <button class="btn gold hidden" id="btnCert">🏆 Certificate</button>
        </div>
       </div>
-      <div class="boardwrap" id="boardwrap"><div class="board" id="board"><div class="cardbanner" id="cBanner"></div><div class="letters"><span>B</span><span>I</span><span>N</span><span>G</span><span>O</span></div><div class="grid" id="grid"></div><div class="startwait hidden" id="startWait" role="status" aria-live="polite"><div class="startwait-title" id="startWaitTitle"></div><div class="startwait-body" id="startWaitBody"></div></div></div></div>
+      <div class="boardwrap" id="boardwrap"><div class="board" id="board"><div class="cardbanner" id="cBanner"></div><div class="letters"><span>B</span><span>I</span><span>N</span><span>G</span><span>O</span></div><div class="grid" id="grid"></div><div class="startwait hidden" id="startWait" role="status" aria-live="polite"><div class="startwait-title" id="startWaitTitle">🏁 Waiting for the starting gun…</div><div class="startwait-body" id="startWaitBody">Your card is ready. The squares appear for every team when the host starts the game.</div></div></div></div>
      </div>
      <div class="face face-back" id="cardBack" aria-hidden="true">
       <div class="backtop">
@@ -161,6 +180,33 @@
          <div class="hint backhint adminhint" id="finaleHint"><span>Admin card only. Skipping cues DJ Santa’s finale right away, after two confirmations.</span></div>
         </div>
        </section>
+<script>
+/* Starting gun: show the admin Start button before first paint when this admin link is gated
+   and the cached state (or the g=1 hint) says the event uses the starting gun. */
+(function(){try{
+ var h=location.hash||'';if(h.indexOf('c=')<0)return;
+ var q={},parts=h.slice(1).split('&'),n,k;
+ for(n=0;n<parts.length;n++){k=parts[n].indexOf('=');if(k>0)q[parts[n].slice(0,k)]=parts[n].slice(k+1)}
+ if(!q.c||q.w||!/^[0-9a-f]{32}$/.test(String(q.at||'').toLowerCase()))return;
+ var test=/(?:^|[?#&])qtest=1(?:&|$)/.test(h)||/(?:^|[?&])qtest=1(?:&|$)/.test(location.search);
+ var b=q.c.replace(/-/g,'+').replace(/_/g,'/');while(b.length%4)b+='=';
+ var bin=atob(b),u=new Uint8Array(bin.length);for(n=0;n<bin.length;n++)u[n]=bin.charCodeAt(n);
+ var o=JSON.parse(new TextDecoder().decode(u)),ev=o.e||'';
+ var rd=function(key){try{var v=localStorage.getItem(key);return v?JSON.parse(v):null}catch(e){return null}};
+ var m=rd('xlb:start:ev:'+ev+(test?':test':''))||rd('xlb:start:'+ev+'|'+o.id+(test?':test':''));
+ var gated=m?!!m.gated:(q.g==='1');
+ if(!gated)return;
+ var sec=document.getElementById('adminSec'),grp=document.getElementById('startGameGroup'),btn=document.getElementById('btnStartGame');
+ if(sec)sec.classList.remove('hidden');
+ if(grp)grp.classList.remove('hidden');
+ if(btn)btn.classList.remove('hidden');
+ if(m&&m.started&&btn){
+  btn.disabled=true;btn.classList.add('done');btn.textContent='Game started \u2713';
+  var d=m.at?new Date(m.at):null,hint=document.querySelector('#startGameHint span');
+  if(hint&&d&&!isNaN(d.getTime()))hint.textContent='Started at '+(d.getHours()<10?'0':'')+d.getHours()+':'+(d.getMinutes()<10?'0':'')+d.getMinutes();
+ }
+}catch(e){}})();
+</script>
        <section class="backsec" id="backLbSec">
         <h3>📊 Live Leaderboard</h3>
         <div class="board-flags" id="embLbFlags"></div>
