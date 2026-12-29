@@ -166,31 +166,95 @@
   }
 
   // ---------- Media Session (lock screen / car dash AVRCP) ----------
-  var ART = 'data:image/svg+xml;charset=utf-8,' + encodeURIComponent(
-    '<svg xmlns="http://www.w3.org/2000/svg" width="512" height="512" viewBox="0 0 512 512">' +
-    '<rect width="512" height="512" rx="64" fill="#0f3d22"/>' +
-    '<circle cx="256" cy="270" r="170" fill="#14532d"/>' +
-    '<polygon points="256,90 350,250 162,250" fill="#1f8a4c"/>' +
-    '<polygon points="256,160 380,340 132,340" fill="#27a85e"/>' +
-    '<polygon points="256,230 410,430 102,430" fill="#2ecc71"/>' +
-    '<rect x="232" y="420" width="48" height="50" fill="#7a4a1e"/>' +
-    '<polygon points="256,40 268,68 298,70 275,89 283,118 256,102 229,118 237,89 214,70 244,68" fill="#f5c542"/>' +
-    '<circle cx="210" cy="300" r="12" fill="#e53935"/><circle cx="300" cy="270" r="12" fill="#f5c542"/>' +
-    '<circle cx="250" cy="370" r="12" fill="#e53935"/><circle cx="330" cy="380" r="12" fill="#42a5f5"/>' +
-    '<circle cx="180" cy="390" r="12" fill="#f5c542"/></svg>');
+  var ART = new URL('./radio-artwork-512.png', window.location.href).href;
+  var npQuery = new URLSearchParams(window.location.search);
+  var npEvent = npQuery.get('event');
+  var npKey = npQuery.get('event_key');
+  if (!npKey && npEvent) {
+    var npName = npEvent.trim(), npHash = 0;
+    for (var npI = 0; npI < npName.length; npI++) npHash = (npHash * 33 + npName.charCodeAt(npI)) >>> 0;
+    npKey = ('00000000' + npHash.toString(16)).slice(-8);
+  }
+  var npTest = ['true', '1'].indexOf(npQuery.get('test')) >= 0 || npQuery.get('qtest') === '1';
+  var npData = null, npLastFetch = null, npInflight = false, npLastKey = null, npConfig = null;
+
+  function npText(v) { return v == null ? '' : String(v).trim(); }
+  function applyRadioMetadata() {
+    if (!('mediaSession' in navigator)) return;
+    var m = { title: 'Christmas Lights Bingo Radio', artist: 'DJ Santa & The Elf King', album: 'Christmas Lights Bingo',
+      artwork: [{ src: ART, sizes: '512x512', type: 'image/png' }] };
+    if (npKey) {
+      var n = npData || {}, title = npText(n.now_playing_title), artist = npText(n.now_playing_artist);
+      m.title = 'Bingo Radio: Live';
+      m.artist = 'DJ Santa Live';
+      m.album = 'Christmas Lights Bingo Radio';
+      if (n.now_playing_kind === 'song' && title) {
+        m.title = 'Bingo Radio: ' + title;
+        m.artist = artist || 'DJ Santa Live';
+      } else if (n.now_playing_kind === 'spot') {
+        m.title = 'Bingo Radio: ' + (title || 'Live');
+        m.artist = artist || '';
+      }
+    }
+    var key = JSON.stringify([m.title, m.artist, m.album, m.artwork[0].src]);
+    if (key === npLastKey) return;
+    try {
+      navigator.mediaSession.metadata = new MediaMetadata(m);
+      npLastKey = key;
+    } catch (e) {}
+  }
+
+  function loadRadioConfig() {
+    if (npConfig) return npConfig;
+    npConfig = new Promise(function (resolve, reject) {
+      if (window.BOARD_CONFIG) { resolve(window.BOARD_CONFIG); return; }
+      var s = document.createElement('script');
+      s.src = './board-config.js';
+      s.onload = function () {
+        if (window.BOARD_CONFIG) resolve(window.BOARD_CONFIG);
+        else if (typeof BOARD_CONFIG !== 'undefined') resolve(BOARD_CONFIG);
+        else reject(new Error('Radio configuration unavailable'));
+      };
+      s.onerror = function () { s.remove(); reject(new Error('Radio configuration unavailable')); };
+      document.head.appendChild(s);
+    });
+    npConfig.catch(function () { npConfig = null; });
+    return npConfig;
+  }
+
+  function refreshRadioNowPlaying(force) {
+    if (!npKey || npInflight) return;
+    var now = Date.now();
+    if (!force && npLastFetch !== null && !(now - npLastFetch >= 14000)) return;
+    npLastFetch = now;
+    npInflight = true;
+    var controller = typeof AbortController !== 'undefined' ? new AbortController() : null;
+    var timer = controller ? setTimeout(function () { controller.abort(); }, 12000) : null;
+    loadRadioConfig().then(function (c) {
+      var base = c.mockUrl || (c.provider === 'supabase' ? c.supabaseUrl : '');
+      if (!base) return null;
+      var anon = c.supabaseAnonKey || 'local';
+      var u = String(base).replace(/\/$/, '') + '/rest/v1/event_control_status?event_key=eq.' + encodeURIComponent(npKey) +
+        '&test=eq.' + (npTest ? 'true' : 'false') +
+        '&select=now_playing_title,now_playing_artist,now_playing_kind,now_playing_updated_at&limit=1';
+      var opts = { headers: { apikey: anon, Authorization: 'Bearer ' + anon } };
+      if (controller) opts.signal = controller.signal;
+      return fetch(u, opts).then(function (r) {
+        if (!r.ok) throw new Error('Now playing unavailable');
+        return r.json();
+      }).then(function (rows) {
+        npData = rows && rows.length ? rows[0] : null;
+        applyRadioMetadata();
+      });
+    }).catch(function () {}).then(function () {
+      if (timer !== null) clearTimeout(timer);
+      npInflight = false;
+    });
+  }
 
   function setupMediaSession() {
     if (!('mediaSession' in navigator)) return;
-    try {
-      navigator.mediaSession.metadata = new MediaMetadata({
-        title: 'Christmas Lights Bingo Radio',
-        artist: 'DJ Santa & The Elf King',
-        album: 'Christmas Lights Bingo',
-        artwork: [
-          { src: ART, sizes: '512x512', type: 'image/svg+xml' }
-        ]
-      });
-    } catch (e) {}
+    applyRadioMetadata();
     var handlers = {
       play: function () { startListening(); },
       pause: function () { stopListening('Paused'); },
@@ -297,6 +361,18 @@
     setPlaybackState('playing');
     logEvent('playing');
     setButton();
+  });
+
+  function radioMetadataStarted() {
+    if (wanted && isCurrent()) refreshRadioNowPlaying(false);
+  }
+  audio.addEventListener('play', radioMetadataStarted);
+  audio.addEventListener('playing', radioMetadataStarted);
+  audio.addEventListener('timeupdate', function () {
+    if (wanted && isLive && isCurrent() && !audio.paused && !audio.ended) refreshRadioNowPlaying(false);
+  });
+  document.addEventListener('visibilitychange', function () {
+    if (document.visibilityState === 'visible' && wanted) refreshRadioNowPlaying(true);
   });
 
   audio.addEventListener('waiting', function () {
