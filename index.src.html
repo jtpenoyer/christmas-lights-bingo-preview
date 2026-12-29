@@ -82,6 +82,20 @@
     <div class="row" style="margin-top:14px"><button class="btn" type="button" id="gWipeAll">🗑️ Clear all events from the leaderboard</button></div>
     <div class="hint">Clearing every event requires the generator password and typing ERASE to confirm.</div>
    </div>
+   <div class="panel hidden streamkeysec" id="gStreamKey">
+    <h3>🔑 Radio listening key</h3>
+    <div class="hint" id="gStreamKeyEvent"></div>
+    <code id="gStreamKeyValue" aria-live="polite"></code>
+    <div class="streamkeyactions">
+     <button class="btn" id="gStreamReveal" type="button" aria-pressed="false">Reveal</button>
+     <button class="btn" id="gStreamCopy" type="button">Copy stream URL</button>
+     <button class="btn" id="gStreamRotate" type="button">Rotate stream key</button>
+    </div>
+    <div class="hint">Copy the stream URL into the radio launcher. Rotating keeps these cards and their contents, but replaces the radio key in every link.</div>
+    <div class="hint" id="gStreamKeyMsg" role="status"></div>
+    <div class="warn hidden" id="gStreamRotated" role="alert"></div>
+    <ul class="hidden" id="gRotatedLinks"></ul>
+   </div>
    <div class="panel hidden" id="cardsPanel">
     <h3>4. Send them out 📬</h3>
     <div class="hint">Send each family <b>their own link</b> (Share, Copy, or QR — never the test-mode link). Or show the QR code for them to scan with their camera. Use <b>🧪 Open in test mode</b> only on this device to try the dummy trivia questions; it will not change the real card.</div>
@@ -138,16 +152,6 @@
         <h3>🛡️ Admin</h3>
         <button class="btn finalebtn" id="btnFinale" type="button">⏭️ Skip to Finale</button>
         <div class="hint backhint">Admin card only. Skipping cues DJ Santa’s finale right away, after two confirmations.</div>
-        <div id="adminStreamKey" class="streamkeysec hidden">
-         <h4>🔑 Radio listening key</h4>
-         <code id="adminStreamKeyValue" aria-live="polite"></code>
-         <div class="streamkeyactions">
-          <button class="btn" id="btnStreamReveal" type="button" aria-pressed="false">Reveal</button>
-          <button class="btn" id="btnStreamCopy" type="button">Copy stream URL</button>
-          <button class="btn" id="btnStreamRotate" type="button">Rotate key</button>
-         </div>
-         <div class="hint backhint">Copy the stream URL into the radio launcher. Rotating invalidates the old key; other players then need re-shared card links.</div>
-        </div>
        </section>
        <section class="backsec" id="backLbSec">
         <h3>📊 Live Leaderboard</h3>
