@@ -34,7 +34,7 @@ async function cleanup(){for(const ev of MY){try{await rpc('wipe_event',{p_event
  ok('password input is cleared after unlock',await p.evaluate(()=>(document.querySelector('#gPw')||{value:''}).value===''));
  ok('password is not in localStorage',!(await p.evaluate(pw=>Object.values(localStorage).some(v=>String(v).indexOf(pw)>=0),ADMIN)));
  ok('password is not in sessionStorage (no xlb:genPw)',!(await p.evaluate(pw=>Object.values(sessionStorage).some(v=>String(v).indexOf(pw)>=0)||sessionStorage.getItem('xlb:genPw')!=null,ADMIN)));
- ok('generator base defaults to this hosted page',/^http:\/\/localhost:8765\//.test(await p.inputValue('#gBase')));
+ ok('generator website address field is removed',await p.locator('#gBase').count()===0);
  // E) fail closed on the live generator: count call throws -> nothing registered
  await p.fill('#gEvent',EVENT_FC.replace(/ Christmas Lights$/,''));await p.fill('#gTeams','FC One\nFC Two');
  await p.evaluate(()=>{window.__reg=0;const Bb=window.BingoBoard,o=Bb.postRegister;Bb.eventCardCount=()=>Promise.reject(new Error('simulated network failure'));Bb.postRegister=function(){window.__reg++;return o.apply(this,arguments)}});

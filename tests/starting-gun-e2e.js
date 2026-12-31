@@ -33,7 +33,7 @@ module.exports=async function startingGunE2E({b,ok,BASE,createBoardMock}){
     await p.goto('about:blank');
     await p.goto(BASE);
     await p.waitForFunction(()=>window.__bingo&&window.__bingo.cardFrag);
-    await p.evaluate(()=>{try{localStorage.removeItem('xlb:gen')}catch(e){}});
+    await p.evaluate(()=>{try{window.XLBStorage.local.removeItem('xlb:gen')}catch(e){}});
     await p.locator('#gPw').fill('mock-organizer');
     await p.locator('#gPwGo').click();
     await p.waitForSelector('#gen.on');
@@ -46,7 +46,7 @@ module.exports=async function startingGunE2E({b,ok,BASE,createBoardMock}){
     await p.evaluate(()=>window.__bingo.generate());
     await p.waitForTimeout(800);
     return p.evaluate(()=>{
-      const g=JSON.parse(localStorage.getItem('xlb:gen')||'{}');
+      const g=JSON.parse(window.XLBStorage.local.getItem('xlb:gen')||'{}');
       return (g.cards||[]).map(c=>({id:c.id,team:c.team,items:c.items,admin:!!c.at,atTest:c.atTest||'',
         test:location.origin+'/index.html?syncMs=1500#'+window.__bingo.cardFrag(c,c.wtTest)+'&qtest=1'+(c.atTest?'&at='+c.atTest:'')+
           '&stream='+encodeURIComponent(g.stream)+(c.skTest?'&sk='+c.skTest:''),
@@ -97,8 +97,8 @@ module.exports=async function startingGunE2E({b,ok,BASE,createBoardMock}){
   await pp.locator('#grid').click({force:true}).catch(()=>{});
   await wait(400);
   st=await state(pp);
-  const stored=await pp.evaluate(id=>{const k=Object.keys(localStorage).find(k=>k.startsWith('xlb:card:'+id));return k?JSON.parse(localStorage.getItem(k)):null},player.id);
-  const q=await pp.evaluate(()=>JSON.parse(localStorage.getItem('xlb:board:queue')||'[]'));
+  const stored=await pp.evaluate(id=>{const pre='xlb@'+location.pathname.slice(0,location.pathname.lastIndexOf('/')+1)+'::';const k=Object.keys(localStorage).find(k=>k.startsWith(pre+'xlb:card:'+id));return k?JSON.parse(localStorage.getItem(k)):null},player.id);
+  const q=await pp.evaluate(()=>JSON.parse(window.XLBStorage.local.getItem('xlb:board:queue')||'[]'));
   await check('taps before the start make no marks and queue nothing',()=>{
     assert.equal(st.marked,before);
     if(stored)assert(stored.marks.filter(Boolean).length<=1,'marks '+JSON.stringify(stored.marks));

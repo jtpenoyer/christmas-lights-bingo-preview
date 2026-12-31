@@ -188,16 +188,15 @@ const tapCell = async (p, i) => {
   ok('live generator unlocks with the env password', unlocked);
   ok('generator password is not stored in sessionStorage or localStorage', await gen.evaluate(pw => {
     const dump = s => { let o = ''; for (let i = 0; i < s.length; i++) o += s.key(i) + '=' + s.getItem(s.key(i)) + '\n'; return o; };
-    return dump(sessionStorage).indexOf(pw) < 0 && dump(localStorage).indexOf(pw) < 0 && sessionStorage.getItem('xlb:genPw') == null;
+    return dump(sessionStorage).indexOf(pw) < 0 && dump(localStorage).indexOf(pw) < 0 && window.XLBStorage.session.getItem('xlb:genPw') == null;
   }, ADMIN));
-  await gen.fill('#gBase', 'http://localhost:8765/index.html');
   await gen.fill('#gEvent', EVENT_INPUT);
   await gen.fill('#gTeams', TEAM_A + '\n' + TEAM_B);
   await gen.selectOption('#gGoal', 'corners');
   await gen.locator('#gGen').tap();
   await gen.waitForTimeout(1500);
   const cards = await gen.evaluate(() => {
-    const G = JSON.parse(localStorage.getItem('xlb:gen') || '{}');
+    const G = JSON.parse(window.XLBStorage.local.getItem('xlb:gen') || '{}');
     return (G.cards || []).map(c => ({
       id: c.id, team: c.team, event: c.event, goal: c.goal,
       wt: c.wt, wtTest: c.wtTest,
@@ -465,7 +464,7 @@ const tapCell = async (p, i) => {
   }
   await gen.waitForTimeout(1500);
   const cards2 = await gen.evaluate(() => {
-    const G = JSON.parse(localStorage.getItem('xlb:gen') || '{}');
+    const G = JSON.parse(window.XLBStorage.local.getItem('xlb:gen') || '{}');
     return (G.cards || []).map(c => ({id: c.id, team: c.team, wt: c.wt, wtTest: c.wtTest}));
   });
   ok('regenerate minted new cards', cards2.length === 2 && cards2.every(c => c.id !== oldA.id), JSON.stringify(cards2.map(c => c.team + ' ' + c.id)));

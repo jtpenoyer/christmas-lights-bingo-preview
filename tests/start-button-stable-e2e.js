@@ -16,7 +16,7 @@ module.exports=async function startButtonStableE2E({b,ok,BASE,createBoardMock}){
   const ev='Start Button Stable Christmas Lights';
   await gen.goto(BASE);
   await gen.waitForFunction(()=>window.__bingo&&window.__bingo.cardFrag);
-  await gen.evaluate(()=>{try{localStorage.removeItem('xlb:gen')}catch(e){}});
+  await gen.evaluate(()=>{try{window.XLBStorage.local.removeItem('xlb:gen')}catch(e){}});
   await gen.locator('#gPw').fill('mock-organizer');
   await gen.locator('#gPwGo').click();
   await gen.waitForSelector('#gen.on');
@@ -28,7 +28,7 @@ module.exports=async function startButtonStableE2E({b,ok,BASE,createBoardMock}){
   await gen.evaluate(()=>window.__bingo.generate());
   await gen.waitForTimeout(900);
   const admin=await gen.evaluate(()=>{
-   const g=JSON.parse(localStorage.getItem('xlb:gen')||'{}');
+   const g=JSON.parse(window.XLBStorage.local.getItem('xlb:gen')||'{}');
    const c=(g.cards||[]).find(c=>c.at);
    return location.origin+'/index.html?syncMs=500#'+window.__bingo.cardFrag(c,c.wtTest)+'&qtest=1&at='+c.atTest+(g.startGate?'&g=1':'');
   });

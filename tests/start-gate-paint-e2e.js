@@ -54,7 +54,7 @@ module.exports=async function startGatePaintE2E({b,ok,BASE,createBoardMock}){
    await gen.goto('about:blank');
    await gen.goto(BASE);
    await gen.waitForFunction(()=>window.__bingo&&window.__bingo.cardFrag);
-   await gen.evaluate(()=>{try{localStorage.removeItem('xlb:gen')}catch(e){}});
+   await gen.evaluate(()=>{try{window.XLBStorage.local.removeItem('xlb:gen')}catch(e){}});
    await gen.locator('#gPw').fill('mock-organizer');
    await gen.locator('#gPwGo').click();
    await gen.waitForSelector('#gen.on');
@@ -66,7 +66,7 @@ module.exports=async function startGatePaintE2E({b,ok,BASE,createBoardMock}){
    await gen.evaluate(()=>window.__bingo.generate());
    await gen.waitForTimeout(900);
    return gen.evaluate(()=>{
-    const g=JSON.parse(localStorage.getItem('xlb:gen')||'{}');
+    const g=JSON.parse(window.XLBStorage.local.getItem('xlb:gen')||'{}');
     return (g.cards||[]).map(c=>({id:c.id,team:c.team,admin:!!c.at,
       live:window.__bingo.linkFor(c),
       test:location.origin+'/index.html?syncMs=1500#'+window.__bingo.cardFrag(c,c.wtTest)+'&qtest=1'+(c.atTest?'&at='+c.atTest:'')+(g.startGate?'&g=1':''),

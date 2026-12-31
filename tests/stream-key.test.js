@@ -202,7 +202,7 @@ function generatorRuntime(unlocked=true){
  const pack=CP.getCardPack();
  const env={CP,B,$,URLSearchParams,URL,console,TextEncoder,TextDecoder,btoa,atob,
    LEGACY_DEFAULT_ITEMS:pack.legacy_items,GOALS:{line:{}},THEMES:{sweater:{}},
-   pc:k=>CP.resolvePackCopy(pack,k),DEFAULT_BASE:'https://example.test/index.html',
+   pc:k=>CP.resolvePackCopy(pack,k),DEFAULT_BASE:'https://example.test/',location:new URL('https://example.test/index.html'),
    sig:msg=>crypto.createHmac('sha256','unit-signing-key').update(msg).digest('hex').slice(0,16),
    esc:s=>String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c])),
    localStorage:local,lsGet:(k,d)=>k in store?JSON.parse(store[k]):d,
@@ -229,7 +229,7 @@ function generatorRuntime(unlocked=true){
    p_test_key_hash:crypto.createHash('sha256').update('f'.repeat(32)).digest('hex'),p_expires_at:expires},rows);
  env.renderCards=()=>env.renderGenStreamKey();
  vm.createContext(env);
- const names=['b64e','b64d','encodeCard','decodeCard','cardFrag','baseUrl','cardUrl','adminTokOk','radioLinkExtra','streamKeyLinkExtra','startGateLinkExtra','linkFor','radioNormalizeUrl','radioCardId','cardStreamKey','adminCardEligible','renderFinaleButton','setFinaleClass','finaleLocked'];
+ const names=['b64e','b64d','encodeCard','decodeCard','cardFrag','baseUrl','defaultBase','currentSiteBase','internalLinkBase','dirPath','appStore','cardUrl','adminTokOk','radioLinkExtra','streamKeyLinkExtra','startGateLinkExtra','linkFor','radioNormalizeUrl','radioCardId','cardStreamKey','adminCardEligible','renderFinaleButton','setFinaleClass','finaleLocked'];
  const start=app.indexOf('var gskReveal=false'),end=app.indexOf('function initRadio(){');
  vm.runInContext(names.map(extract).join('\n')+'\n'+app.slice(start,end),env);
  return {env,$,calls,rows,B,run:s=>vm.runInContext(s,env)};

@@ -102,7 +102,7 @@ await p.reload();await p.waitForTimeout(500);
 ok('after a reload the generator asks for the password again (memory only)',await p.locator('#gPw').isVisible()&&!(await p.locator('#gGen').isVisible()));
 await unlockGen(p);
 await ctx.addInitScript(AUTO_UNLOCK,'demo'); // later reloads in this context re-unlock through the UI
-ok('P1 generator default link address is this hosted page',/^https?:\/\/localhost:8765\//.test(await p.inputValue('#gBase')),await p.inputValue('#gBase'));
+ok('P1 generator has no website address field',await p.locator('#gBase').count()===0);
 ok('F7 no QR/length warning with default list',await p.locator('#gItemWarn').isHidden());
 ok('theme picker includes Mean One plus the original character themes',await p.evaluate(()=>{const t=[...document.querySelectorAll('#gTheme option')].map(o=>o.textContent+' '+o.value);return t.some(x=>/Mean One/.test(x)&&/meanone/.test(x))&&t.some(x=>/Ugly Sweater/.test(x))&&t.some(x=>/Rudolph/.test(x))&&t.some(x=>/Griswold Vacation/.test(x))}));
 ok('generator year/family field defaults to 2026 Penoyer Family',(await p.inputValue('#gEvent'))==='2026 Penoyer Family');
@@ -112,7 +112,7 @@ await p.fill('#gTeams','The Penoyers\nSleigh Riders\nJingle Jammers\nTeam Griswo
 await p.selectOption('#gGoal','two');await p.fill('#gCode','rudolph42');
 await p.tap('#gGen');await p.waitForTimeout(600);
 await p.evaluate(()=>{window.__copied=[];navigator.clipboard.writeText=async t=>{window.__copied.push(t)}});await p.locator('[data-gact=copy]').first().tap();await p.waitForTimeout(200);
-ok('P1 copied card link points at this hosted page',(await p.evaluate(()=>window.__copied[0]||'')).startsWith('http://localhost:8765/index.html#c=')&&/&wt=[0-9a-f]{32}/.test(await p.evaluate(()=>window.__copied[0]||'')),await p.evaluate(()=>window.__copied[0]||''));
+ok('P1 copied card link points at this hosted page',(await p.evaluate(()=>window.__copied[0]||'')).startsWith('http://localhost:8765/#c=')&&/&wt=[0-9a-f]{32}/.test(await p.evaluate(()=>window.__copied[0]||'')),await p.evaluate(()=>window.__copied[0]||''));
 ok('TM copied link is not a test-mode link',!(await p.evaluate(()=>window.__copied[0]||'')).includes('qtest'));
 ok('generator makes 4 cards',await p.locator('.cardrow').count()===4);
 await p.tap('#gGen');await p.waitForTimeout(500);
@@ -121,28 +121,28 @@ await p.screenshot({path:SS+'45-regenerate-confirm.png'});
 await p.locator('#gEraseYes').click();await p.waitForTimeout(700);
 ok('F7 no per-card QR warnings for default list',await p.locator('.cardrow .qrwarn').count()===0);
 await p.screenshot({path:SS+'02-generator-cards.png'});
-const G=await p.evaluate(()=>JSON.parse(localStorage.getItem('xlb:gen')));
+const G=await p.evaluate(()=>JSON.parse(window.XLBStorage.local.getItem('xlb:gen')));
 ok('generated cards use the configurable family banner event',G.cards.every(c=>c.event==='2026 Penoyer Family Christmas Lights'));
 ok('cards unique',new Set(G.cards.map(c=>c.items.slice().sort().join('|'))).size===4);
 ok('F1 organizer code stored only as hash in cards',G.cards.every(c=>c.oh&&c.oh.length===10&&!JSON.stringify(c).includes('rudolph42')));
-const rawLS=await p.evaluate(()=>localStorage.getItem('xlb:gen'));
+const rawLS=await p.evaluate(()=>window.XLBStorage.local.getItem('xlb:gen'));
 ok('C1 generator storage has no plaintext organizer code',!/rudolph42/i.test(rawLS)&&!('code' in JSON.parse(rawLS))&&!!JSON.parse(rawLS).codeKey);
 ok('C1 code field cleared and shows "code set"',(await p.inputValue('#gCode'))===''&&/Code is set/.test(await p.locator('#gCodeState').textContent()));
 await p.reload();await p.waitForTimeout(400);await p.tap('#gGen');await acceptErase(p);await p.waitForTimeout(400);
-const regen=await p.evaluate(()=>JSON.parse(localStorage.getItem('xlb:gen')).cards.map(c=>[c.id,c.oh]));
+const regen=await p.evaluate(()=>JSON.parse(window.XLBStorage.local.getItem('xlb:gen')).cards.map(c=>[c.id,c.oh]));
 const regenOk=await p.evaluate(r=>r.every(([id,oh])=>oh===window.__bingo.orgHash(id,'rudolph42')),regen);
 ok('C1 after reload, new cards still get a valid organizer fingerprint without re-entering the code',regenOk);
-await p.evaluate(g=>localStorage.setItem('xlb:gen',g),JSON.stringify(G));await p.reload();await p.waitForTimeout(300);
-await p.evaluate(()=>{const g=JSON.parse(localStorage.getItem('xlb:gen'));g.code='OldPlainCode';delete g.codeKey;localStorage.setItem('xlb:gen',JSON.stringify(g))});await p.reload();await p.waitForTimeout(400);
-const mig=await p.evaluate(()=>localStorage.getItem('xlb:gen'));ok('C1 legacy plaintext code is migrated to hash on open',!/OldPlainCode/.test(mig)&&!!JSON.parse(mig).codeKey);
-await p.evaluate(g=>localStorage.setItem('xlb:gen',g),rawLS);await p.reload();await p.waitForTimeout(300);
-const links=(await p.evaluate(()=>{const G=JSON.parse(localStorage.getItem('xlb:gen'));return G.cards.map(c=>location.href.split('#')[0]+'#'+window.__bingo.cardFrag(c))})).map(qt);
+await p.evaluate(g=>window.XLBStorage.local.setItem('xlb:gen',g),JSON.stringify(G));await p.reload();await p.waitForTimeout(300);
+await p.evaluate(()=>{const g=JSON.parse(window.XLBStorage.local.getItem('xlb:gen'));g.code='OldPlainCode';delete g.codeKey;window.XLBStorage.local.setItem('xlb:gen',JSON.stringify(g))});await p.reload();await p.waitForTimeout(400);
+const mig=await p.evaluate(()=>window.XLBStorage.local.getItem('xlb:gen'));ok('C1 legacy plaintext code is migrated to hash on open',!/OldPlainCode/.test(mig)&&!!JSON.parse(mig).codeKey);
+await p.evaluate(g=>window.XLBStorage.local.setItem('xlb:gen',g),rawLS);await p.reload();await p.waitForTimeout(300);
+const links=(await p.evaluate(()=>{const G=JSON.parse(window.XLBStorage.local.getItem('xlb:gen'));return G.cards.map(c=>location.href.split('#')[0]+'#'+window.__bingo.cardFrag(c))})).map(qt);
 ok('card links are signed (&s=) and carry a write token not derived in the test from &s=',links.every(l=>/&s=[0-9a-f]{16}/.test(l)&&/&wt=[0-9a-f]{32}/.test(l)&& (l.match(/&s=([0-9a-f]{16})/)||[])[1]!==(l.match(/&wt=([0-9a-f]{32})/)||[])[1] ),'length '+(links[0]||'').length+' '+ (links[0]||'').slice(-80));
 const qCount=await p.evaluate(()=>window.__bingo.qCount());
 ok('T trivia bank has at least 80 questions',qCount>=80,String(qCount));
 ok('T each card in the batch has a unique first-question start index',new Set(G.cards.map(c=>c.q)).size===G.cards.length);
 ok('T question indexes are in range',G.cards.every(c=>Number.isInteger(c.q)&&c.q>=0&&c.q<qCount));
-const decks=await p.evaluate(()=>{const G=JSON.parse(localStorage.getItem('xlb:gen'));return G.cards.map(c=>({id:c.id,q:c.q,deck:window.__bingo.qDeckFor(c,false)}))});
+const decks=await p.evaluate(()=>{const G=JSON.parse(window.XLBStorage.local.getItem('xlb:gen'));return G.cards.map(c=>({id:c.id,q:c.q,deck:window.__bingo.qDeckFor(c,false)}))});
 ok('T each card deck starts at its signed start index',decks.every(d=>d.deck[0]===d.q));
 ok('T each card order is a full no-repeat permutation of the bank',decks.every(d=>d.deck.length===qCount&&new Set(d.deck).size===qCount&&d.deck.every(i=>i>=0&&i<qCount)));
 ok('T different cards get different question orders',new Set(decks.map(d=>d.deck.join(','))).size===decks.length);
@@ -164,7 +164,7 @@ ok('T card links with emoji, curly quotes, and accents round-trip',cardRT.ok,JSO
 
 await p.locator('[data-gact=qr]').first().tap();await p.waitForTimeout(300);await p.screenshot({path:SS+'03-generator-qr.png'});
 await p.locator('.modal [data-act=close]').tap();
-ok('TM linkFor / QR source URLs never include qtest=1',await p.evaluate(()=>{const G=JSON.parse(localStorage.getItem('xlb:gen'));return G.cards.every(c=>{const u=window.__bingo.linkFor(c);return typeof u==='string'&&u.length>0&&!/qtest=1/.test(u)})}));
+ok('TM linkFor / QR source URLs never include qtest=1',await p.evaluate(()=>{const G=JSON.parse(window.XLBStorage.local.getItem('xlb:gen'));return G.cards.every(c=>{const u=window.__bingo.linkFor(c);return typeof u==='string'&&u.length>0&&!/qtest=1/.test(u)})}));
 ok('TM each generated card has an Open in test mode button',await p.locator('[data-gact=opentest]').count()===4);
 ok('TM test-mode button is clearly labeled',/Open in test mode/.test(await p.locator('[data-gact=opentest]').first().textContent()));
 await p.evaluate(()=>{window.__shares=[];if(!navigator.share)navigator.share=async d=>{window.__shares.push(d)};else{const orig=navigator.share.bind(navigator);navigator.share=async d=>{window.__shares.push(d);try{await orig(d)}catch(e){if(e&&e.name!=='AbortError')throw e}}}});
@@ -188,7 +188,7 @@ await p.goto(realUrl);await p.waitForTimeout(700);await dismissHelp(p);
 ok('TM real card has no TEST MODE badge',await p.locator('#testBanner').isHidden());
 ok('TM real card does not carry test-mode marks',!(await p.locator('#grid .cell[data-i="0"]').evaluate(e=>e.classList.contains('marked'))));
 ok('TM real card uses the unsuffixed storage key',await p.evaluate(()=>window.__bingo.stateKey())===('xlb:card:'+testId));
-const keys=await p.evaluate(id=>({test:JSON.parse(localStorage.getItem('xlb:card:'+id+':test')||'null'),real:JSON.parse(localStorage.getItem('xlb:card:'+id)||'null')}),testId);
+const keys=await p.evaluate(id=>({test:JSON.parse(window.XLBStorage.local.getItem('xlb:card:'+id+':test')||'null'),real:JSON.parse(window.XLBStorage.local.getItem('xlb:card:'+id)||'null')}),testId);
 ok('TM test marks are stored only under the :test key',!!(keys.test&&keys.test.marks&&keys.test.marks[0])&&!(keys.real&&keys.real.marks&&keys.real.marks[0]));
 const testUrl=realUrl+(realUrl.includes('?')||realUrl.includes('#')?'&':'#')+'qtest=1';
 await p.goto(testUrl.replace('&qtest=1&qtest=1','&qtest=1'));await p.waitForTimeout(700);await dismissHelp(p);
@@ -421,7 +421,7 @@ await ctx.close();
 const tMid=await cornersLink(p,'TMIDQ');
 await p.goto(tMid);await p.waitForTimeout(500);await dismissHelp(p);await completeCorners(p);
 await confirmLock(p);await waitQuiz(p);
-await p.evaluate(()=>{const st=window.__bingo.state;st.qStart=Date.now()-5000;const k='xlb:card:'+window.__bingo.card.id;localStorage.setItem(k,JSON.stringify(st))});
+await p.evaluate(()=>{const st=window.__bingo.state;st.qStart=Date.now()-5000;const k='xlb:card:'+window.__bingo.card.id;window.XLBStorage.local.setItem(k,JSON.stringify(st))});
 const midLabel=await dummyLabel(p);
 await p.reload();await p.waitForTimeout(800);await waitQuiz(p);
 const left=await p.evaluate(()=>window.__bingo.qLeft);
@@ -701,13 +701,13 @@ if(VERIFY_URL_FOR_SHOT){
 ({ctx,p}=await mk(390,844));
 await p.goto(BASE);await p.waitForTimeout(500);
 await p.fill('#gTeams','Fail Closed A\nFail Closed B');await p.tap('#gGen');await acceptErase(p);await p.waitForTimeout(600);
-const fcBefore=await p.evaluate(()=>JSON.parse(localStorage.getItem('xlb:gen')).cards.map(c=>c.id).join(','));
+const fcBefore=await p.evaluate(()=>JSON.parse(window.XLBStorage.local.getItem('xlb:gen')).cards.map(c=>c.id).join(','));
 for(const mode of ['throw','error500']){
   await p.evaluate(mode=>{const B=window.BingoBoard;window.__regCalls=0;window.__origCount=window.__origCount||B.eventCardCount;window.__origReg=window.__origReg||B.postRegister;
     B.eventCardCount=mode==='throw'?(()=>Promise.reject(new Error('network down'))):(()=>Promise.resolve({ok:false,status:500,error:'boom'}));
     B.postRegister=function(){window.__regCalls++;return window.__origReg.apply(this,arguments)}},mode);
   await p.tap('#gGen');await p.waitForTimeout(600);
-  const fc=await p.evaluate(()=>({reg:window.__regCalls,confirm:!!document.querySelector('#gEraseYes'),err:(document.querySelector('#gGenErr')||{}).innerText||'',vis:!document.querySelector('#gGenErr').classList.contains('hidden'),ids:JSON.parse(localStorage.getItem('xlb:gen')).cards.map(c=>c.id).join(',')}));
+  const fc=await p.evaluate(()=>({reg:window.__regCalls,confirm:!!document.querySelector('#gEraseYes'),err:(document.querySelector('#gGenErr')||{}).innerText||'',vis:!document.querySelector('#gGenErr').classList.contains('hidden'),ids:JSON.parse(window.XLBStorage.local.getItem('xlb:gen')).cards.map(c=>c.id).join(',')}));
   ok('generator fails closed when the card count '+(mode==='throw'?'throws':'returns HTTP 500')+': no register, no wipe, clear error',fc.reg===0&&!fc.confirm&&fc.vis&&/no cards were generated and nothing was erased/.test(fc.err)&&fc.ids===fcBefore,JSON.stringify(fc));
   if(mode==='throw')await p.screenshot({path:SS+'49-generator-count-failed.png'});
 }
@@ -763,9 +763,9 @@ const teamWarn=await p.locator('#gTeamWarn').innerText();
 ok('generator lists over-long team names in an inline warning',await p.locator('#gTeamWarn').isVisible()&&teamWarn.includes(longName)&&/41/.test(teamWarn),teamWarn.slice(0,180));
 ok('Generate is disabled while a team name is too long',await p.evaluate(()=>document.querySelector('#gGen').disabled));
 ok('Preview is disabled while a team name is too long',await p.evaluate(()=>document.querySelector('#gPreview').disabled));
-const cardsBefore=await p.evaluate(()=>{try{return (JSON.parse(localStorage.getItem('xlb:gen')||'{}').cards||[]).length}catch(e){return 0}});
+const cardsBefore=await p.evaluate(()=>{try{return (JSON.parse(window.XLBStorage.local.getItem('xlb:gen')||'{}').cards||[]).length}catch(e){return 0}});
 await p.evaluate(()=>window.__bingo.generate());
-const cardsAfterFail=await p.evaluate(()=>{try{return (JSON.parse(localStorage.getItem('xlb:gen')||'{}').cards||[]).length}catch(e){return 0}});
+const cardsAfterFail=await p.evaluate(()=>{try{return (JSON.parse(window.XLBStorage.local.getItem('xlb:gen')||'{}').cards||[]).length}catch(e){return 0}});
 ok('Generate does not create cards while names are too long',cardsAfterFail===cardsBefore&&await p.evaluate(()=>window.__bingo.checkTeams()===false),'before '+cardsBefore+' after '+cardsAfterFail);
 await p.locator('#gTeamTrim').scrollIntoViewIfNeeded();
 await p.evaluate(()=>document.querySelector('#gTeamTrim').click());
@@ -815,7 +815,7 @@ for(const [n,w,h] of headerVps){
     await ctx.addInitScript(({murl,did})=>{
       let cfg;
       Object.defineProperty(window,'BOARD_CONFIG',{configurable:true,enumerable:true,get(){return cfg},set(v){cfg=Object.assign({},v||{},{provider:'supabase',supabaseUrl:'',supabaseAnonKey:'local',mockUrl:murl})}});
-      if(did)try{localStorage.setItem('xlb:deviceId',did)}catch(e){}
+      if(did)try{localStorage.setItem('xlb@'+location.pathname.slice(0,location.pathname.lastIndexOf('/')+1)+'::'+'xlb:deviceId',did)}catch(e){}
     },{murl:syncMock.url,did:devId});
     await ctx.addInitScript(AUTO_UNLOCK,'demo');
     const p=await ctx.newPage();
@@ -833,7 +833,7 @@ for(const [n,w,h] of headerVps){
   await genCtx.p.tap('#gGen');
   await genCtx.p.waitForSelector('#cardsPanel:not(.hidden)',{timeout:5000});
   const genCards=await genCtx.p.evaluate(()=>{
-    const g=JSON.parse(localStorage.getItem('xlb:gen'));
+    const g=JSON.parse(window.XLBStorage.local.getItem('xlb:gen'));
     return g.cards.map(c=>({id:c.id,team:c.team,items:c.items,url:window.__bingo.cardFrag(c,c.wtTest)}));
   });
   await genCtx.ctx.close();
@@ -1025,13 +1025,13 @@ for(const [n,w,h] of headerVps){
   const copies=[];
   for(let i=0;i<3;i++){await p.locator('[data-gact=copy]').nth(i).tap();await p.waitForTimeout(150)}
   const copied=await p.evaluate(()=>window.__copied.slice());
-  const stored=await p.evaluate(()=>{const g=JSON.parse(localStorage.getItem('xlb:gen')||'{}');return (g.cards||[]).map(c=>({id:c.id,team:c.team,at:c.at||'',atTest:c.atTest||''}))});
-  const genCardsM3=await p.evaluate(()=>(JSON.parse(localStorage.getItem('xlb:gen')||'{}').cards||[]));
+  const stored=await p.evaluate(()=>{const g=JSON.parse(window.XLBStorage.local.getItem('xlb:gen')||'{}');return (g.cards||[]).map(c=>({id:c.id,team:c.team,at:c.at||'',atTest:c.atTest||''}))});
+  const genCardsM3=await p.evaluate(()=>(JSON.parse(window.XLBStorage.local.getItem('xlb:gen')||'{}').cards||[]));
   ok('M3 admin: exactly one card (M3 Bravo) is designated admin with live + test 32-hex tokens',stored.filter(c=>c.at).length===1&&stored[1].team==='M3 Bravo'&&/^[0-9a-f]{32}$/.test(stored[1].at)&&/^[0-9a-f]{32}$/.test(stored[1].atTest)&&stored[1].at!==stored[1].atTest,JSON.stringify(stored.map(c=>({team:c.team,at:!!c.at}))));
   ok('M3 admin: admin token is appended only to the admin card link',copied.length===3&&!/[?&#]at=/.test(copied[0])&&copied[1].includes('&at='+stored[1].at)&&!/[?&#]at=/.test(copied[2]),JSON.stringify(copied.map(u=>u.replace(/c=[^&]+/,'c=…'))));
   ok('M3 admin: generated list labels the admin card',/Admin card/.test(m3cards[1].text)&&!/Admin card/.test(m3cards[0].text));
   const frags=await p.evaluate(()=>{
-    const g=JSON.parse(localStorage.getItem('xlb:gen')||'{}');
+    const g=JSON.parse(window.XLBStorage.local.getItem('xlb:gen')||'{}');
     return (g.cards||[]).map(c=>({team:c.team,play:location.origin+location.pathname+'#'+window.__bingo.cardFrag(c,c.wt)+(c.at?'&at='+c.at:''),test:location.origin+location.pathname+'#'+window.__bingo.cardFrag(c,c.wtTest)+'&qtest=1'+(c.atTest?'&at='+c.atTest:'')}));
   });
   // stay in the generator's browser context so the demo store keeps the registered admin controls
@@ -1125,10 +1125,10 @@ for(const [n,w,h] of headerVps){
     const B=window.BingoBoard,ev='2026 M3 Status Christmas Lights';
     await B.postRegister({event:ev,adminCardId:cards[1].id,adminToken:cards[1].at,adminTokenTest:cards[1].atTest,cards:cards.map(c=>({id:c.id,team:c.team,goal:c.goal,theme:c.theme,needed:c.needed,marked:c.marked,free:!!c.free,items:c.items,wt:c.wt,wtTest:c.wtTest}))},'demo');
     const before=await B.fetchEventControlStatus(ev,true);
-    const demo=JSON.parse(localStorage.getItem('xlb:board:demo'));
+    const demo=JSON.parse(window.XLBStorage.local.getItem('xlb:board:demo'));
     const base=demo._all.find(r=>r.event===ev&&r.test);
     for(let i=0;i<3;i++)demo._all.push(Object.assign({},base,{id:'FB'+i,team:'Bingo Team '+i,needed:0,locked:true,lockMs:Date.now()+i}));
-    localStorage.setItem('xlb:board:demo',JSON.stringify(demo));
+    window.XLBStorage.local.setItem('xlb:board:demo',JSON.stringify(demo));
     const t=await B.postSkipToFinale(ev,cards[1].id,true,cards[1].atTest,'dev_e2e');
     const after=await B.fetchEventControlStatus(ev,true);
     const live=await B.fetchEventControlStatus(ev,false);
@@ -1215,11 +1215,11 @@ for(const [n,w,h] of headerVps){
   const admSel=await p.locator('#gAdmin').count();
   if(admSel)await p.selectOption('#gAdmin',{index:2}).catch(()=>{});
   await p.tap('#gGen');await p.waitForTimeout(1200);
-  const gen=await p.evaluate(()=>(JSON.parse(localStorage.getItem('xlb:gen')||'{}').cards||[]));
+  const gen=await p.evaluate(()=>(JSON.parse(window.XLBStorage.local.getItem('xlb:gen')||'{}').cards||[]));
   const adminIdx=Math.max(0,gen.findIndex(c=>c.at));
-  const flipFrags=await p.evaluate(()=>{const g=(JSON.parse(localStorage.getItem('xlb:gen')||'{}').cards||[]);return g.map(c=>({team:c.team,id:c.id,play:location.origin+location.pathname+'#'+window.__bingo.cardFrag(c,c.wt)+(c.at?'&at='+c.at:''),test:location.origin+location.pathname+'#'+window.__bingo.cardFrag(c,c.wtTest)+'&qtest=1'+(c.atTest?'&at='+c.atTest:'')}))});
+  const flipFrags=await p.evaluate(()=>{const g=(JSON.parse(window.XLBStorage.local.getItem('xlb:gen')||'{}').cards||[]);return g.map(c=>({team:c.team,id:c.id,play:location.origin+location.pathname+'#'+window.__bingo.cardFrag(c,c.wt)+(c.at?'&at='+c.at:''),test:location.origin+location.pathname+'#'+window.__bingo.cardFrag(c,c.wtTest)+'&qtest=1'+(c.atTest?'&at='+c.atTest:'')}))});
   ok('FLIP setup: generated 3 cards with one admin card',gen.length===3&&adminIdx>=0&&!!gen[adminIdx].at,JSON.stringify(flipFrags.map(f=>f.team))+' adminIdx='+adminIdx);
-  const stored=await p.evaluate(()=>localStorage.getItem('xlb:board:demo')||localStorage.getItem('xlb:demo')||'');
+  const stored=await p.evaluate(()=>window.XLBStorage.local.getItem('xlb:board:demo')||window.XLBStorage.local.getItem('xlb:demo')||'');
   await ctx.close();
   const nonAdminIdx=adminIdx===0?1:0;
 
@@ -1362,7 +1362,7 @@ for(const [n,w,h] of headerVps){
     const flipMock=await createBoardMock();
     const mkF=async(devId)=>{
       const c=await b.newContext({viewport:{width:390,height:844},deviceScaleFactor:2,isMobile:true,hasTouch:true});
-      await c.addInitScript(({murl,did})=>{let cfg;Object.defineProperty(window,'BOARD_CONFIG',{configurable:true,enumerable:true,get(){return cfg},set(v){cfg=Object.assign({},v||{},{provider:'supabase',supabaseUrl:'',supabaseAnonKey:'local',mockUrl:murl})}});if(did)try{localStorage.setItem('xlb:deviceId',did)}catch(e){}},{murl:flipMock.url,did:devId});
+      await c.addInitScript(({murl,did})=>{let cfg;Object.defineProperty(window,'BOARD_CONFIG',{configurable:true,enumerable:true,get(){return cfg},set(v){cfg=Object.assign({},v||{},{provider:'supabase',supabaseUrl:'',supabaseAnonKey:'local',mockUrl:murl})}});if(did)try{localStorage.setItem('xlb@'+location.pathname.slice(0,location.pathname.lastIndexOf('/')+1)+'::'+'xlb:deviceId',did)}catch(e){}},{murl:flipMock.url,did:devId});
       await c.addInitScript(AUTO_UNLOCK,'demo');
       return {ctx:c,p:await c.newPage()};
     };
@@ -1371,7 +1371,7 @@ for(const [n,w,h] of headerVps){
     await g.p.fill('#gEvent','2026 Flip Sync');
     await g.p.fill('#gTeams','Flip Sync A\nFlip Sync B');
     await g.p.tap('#gGen');await g.p.waitForSelector('#cardsPanel:not(.hidden)',{timeout:5000});
-    const gc=await g.p.evaluate(()=>JSON.parse(localStorage.getItem('xlb:gen')).cards.map(c=>({id:c.id,team:c.team,url:window.__bingo.cardFrag(c,c.wtTest)})));
+    const gc=await g.p.evaluate(()=>JSON.parse(window.XLBStorage.local.getItem('xlb:gen')).cards.map(c=>({id:c.id,team:c.team,url:window.__bingo.cardFrag(c,c.wtTest)})));
     await g.ctx.close();
     const url=BASE+'?syncMs=150#'+gc[0].url+'&qtest=1';
     const A=await mkF('dev_flip_A');await A.p.goto(url);await A.p.waitForTimeout(700);await dismissHelp(A.p);
@@ -1543,14 +1543,14 @@ for(const [n,w,h] of headerVps){
 
   // saved stream from radio.html (same localStorage key) is reused when no param
   ({ctx,p}=await mk(390,844));await serveAudio(ctx);
-  await p.goto(BASE);await p.evaluate(u=>localStorage.setItem('clbRadioStreamUrl',u),STREAM);
+  await p.goto(BASE);await p.evaluate(u=>window.XLBStorage.local.setItem('clbRadioStreamUrl',u),STREAM);
   await p.goto(cardLink);await p.waitForTimeout(800);await dismissHelp(p);
   ok('RADIO: falls back to the stream saved by radio.html (clbRadioStreamUrl)',(await audioInfo(p)).st.url===STREAM+'?key=0123456789abcdef0123456789abcdef',JSON.stringify((await audioInfo(p)).st));
   await ctx.close();
 
   // no stream configured
   ({ctx,p}=await mk(390,844));
-  await p.goto(BASE);await p.evaluate(()=>localStorage.removeItem('clbRadioStreamUrl'));
+  await p.goto(BASE);await p.evaluate(()=>window.XLBStorage.local.removeItem('clbRadioStreamUrl'));
   await p.goto(cardLink);await p.waitForTimeout(800);await dismissHelp(p);
   await p.locator('#btnInfo').tap();await p.waitForTimeout(900);
   ai=await audioInfo(p);
@@ -1706,7 +1706,7 @@ for(const [n,w,h] of headerVps){
     const g=await mkM();await g.p.goto(BASE);await g.p.waitForTimeout(400);
     await g.p.fill('#gEvent','2026 Status Pill');await g.p.fill('#gTeams','Pill Alpha\nPill Beta');await g.p.tap('#gGen');
     await g.p.waitForSelector('#cardsPanel:not(.hidden)',{timeout:5000});
-    var pillCards=await g.p.evaluate(()=>JSON.parse(localStorage.getItem('xlb:gen')).cards.map(c=>({url:window.__bingo.cardFrag(c,c.wtTest),event:c.event})));
+    var pillCards=await g.p.evaluate(()=>JSON.parse(window.XLBStorage.local.getItem('xlb:gen')).cards.map(c=>({url:window.__bingo.cardFrag(c,c.wtTest),event:c.event})));
     await g.ctx.close();
   }
   const evName=pillCards[0].event;
@@ -1927,7 +1927,7 @@ for(const [n,w,h] of headerVps){
 {
   ({ctx,p}=await mk(390,844));
   await p.goto(BASE);await p.waitForTimeout(500);
-  await p.evaluate(()=>{try{localStorage.removeItem('xlb:gen')}catch(e){}});
+  await p.evaluate(()=>{try{window.XLBStorage.local.removeItem('xlb:gen')}catch(e){}});
   await p.goto(BASE);await p.waitForTimeout(500);
   const base=await p.evaluate(()=>({items:document.querySelector('#gItems').value.split('\n').filter(Boolean),title:document.querySelector('#gen .gtitle').textContent,doc:document.title}));
   ok('P2 addon: generator default list is the base pack (65 items, no regional team items)',base.items.length===65&&!base.items.some(x=>/Broncos|Bo Nix|CSU Ram/.test(x)),'n='+base.items.length);
@@ -1964,7 +1964,7 @@ for(const [n,w,h] of headerVps){
     return null;
   });
   const frags=await p.evaluate(()=>{
-    const G=JSON.parse(localStorage.getItem('xlb:gen')||'{}');
+    const G=JSON.parse(window.XLBStorage.local.getItem('xlb:gen')||'{}');
     return (G.cards||[]).map(c=>({frag:window.__bingo.cardFrag(c),items:c.items,addons:G.addons}));
   });
   ok('P2 addon: generated 3 cards with the Local Teams add-on bundled',links===3&&frags.length===3&&frags.every(f=>(f.addons||[]).includes('co-noco-local-teams')),JSON.stringify({links,n:frags.length,addons:frags[0]&&frags[0].addons}));
@@ -1980,7 +1980,7 @@ for(const [n,w,h] of headerVps){
   }
   ok('P2 addon: generated cards open cleanly with valid signatures (no MODIFIED CARD)',clean,JSON.stringify(detail));
   await p.screenshot({path:SS+'phase2-addon-card-390x844.png'});
-  await p.evaluate(()=>{try{localStorage.removeItem('xlb:gen')}catch(e){}});
+  await p.evaluate(()=>{try{window.XLBStorage.local.removeItem('xlb:gen')}catch(e){}});
   await ctx.close();
 }
 
@@ -1993,6 +1993,7 @@ await require('/workspace/christmas-bingo/tests/admin-layout-e2e.js')({b,ok,BASE
 await require('/workspace/christmas-bingo/tests/start-gate-paint-e2e.js')({b,ok,BASE,createBoardMock});
 await require('/workspace/christmas-bingo/tests/start-button-stable-e2e.js')({b,ok,BASE,createBoardMock});
 await require('/workspace/christmas-bingo/tests/finale-gate-e2e.js')({b,ok,BASE,createBoardMock});
+await require('/workspace/christmas-bingo/tests/storage-ns-e2e.js')({b,ok});
 
 
 await b.close();
