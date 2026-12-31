@@ -42,13 +42,17 @@ var CARD_POLL_MS=10000;
 var DEVICE_ID_KEY='xlb:deviceId';
 var _memDeviceId=null;
 
+function boardStorage(){
+ if(typeof window!=='undefined'&&window.XLBStorage)return window.XLBStorage.local;
+ return localStorage;
+}
 function getDeviceId(){
   try{
     if(typeof localStorage!=='undefined'){
-      var existing=localStorage.getItem(DEVICE_ID_KEY);
+      var existing=boardStorage().getItem(DEVICE_ID_KEY);
       if(existing&&DEVICE_RE.test(existing))return existing;
       var created='dev_'+mintWriteToken().slice(0,16);
-      localStorage.setItem(DEVICE_ID_KEY,created);
+      boardStorage().setItem(DEVICE_ID_KEY,created);
       return created;
     }
   }catch(e){}
@@ -59,8 +63,8 @@ function setDeviceId(id){
   _memDeviceId=id||null;
   try{
     if(typeof localStorage!=='undefined'){
-      if(id)localStorage.setItem(DEVICE_ID_KEY,String(id));
-      else localStorage.removeItem(DEVICE_ID_KEY);
+      if(id)boardStorage().setItem(DEVICE_ID_KEY,String(id));
+      else boardStorage().removeItem(DEVICE_ID_KEY);
     }
   }catch(e){}
 }
@@ -258,8 +262,8 @@ function publicRow(row){
   };
 }
 
-function lsGet(k,d){try{if(typeof localStorage==='undefined')return d;var v=localStorage.getItem(k);return v?JSON.parse(v):d}catch(e){return d}}
-function lsSet(k,v){try{if(typeof localStorage==='undefined')return;localStorage.setItem(k,JSON.stringify(v))}catch(e){}}
+function lsGet(k,d){try{if(typeof localStorage==='undefined')return d;var v=boardStorage().getItem(k);return v?JSON.parse(v):d}catch(e){return d}}
+function lsSet(k,v){try{if(typeof localStorage==='undefined')return;boardStorage().setItem(k,JSON.stringify(v))}catch(e){}}
 
 /* ---- in-memory / demo store with the same write rules as board.sql ---- */
 function rowKey(eventKey,id,test){return String(eventKey)+'\0'+String(id)+'\0'+(test?'1':'0')}

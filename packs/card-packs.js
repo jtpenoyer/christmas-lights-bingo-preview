@@ -204,10 +204,16 @@ function resolveEventConfig(input,env){
   var sk=streamLinkKey(loc,false);if(sk)merged.stream_key=sk;
   var cfg=createEventConfig(merged);
   var fromLink=normalizeStreamUrl(q('stream'));
-  var saved='';try{var ls=env.localStorage||(typeof localStorage!=='undefined'?localStorage:null);saved=ls?normalizeStreamUrl(ls.getItem(RADIO_LS_KEY)||''):''}catch(e){}
+  function radioStore(){
+   var actual=typeof localStorage!=='undefined'?localStorage:null;
+   var chosen=env.localStorage||actual;
+   if(chosen&&(!env.localStorage||env.localStorage===actual)&&root.XLBStorage)return root.XLBStorage.local;
+   return chosen;
+  }
+  var saved='';try{var ls=radioStore();saved=ls?normalizeStreamUrl(ls.getItem(RADIO_LS_KEY)||''):''}catch(e){}
   var board='';try{var bc=env.boardConfig||(typeof BOARD_CONFIG!=='undefined'?BOARD_CONFIG:null);board=bc&&bc.radioStreamUrl?normalizeStreamUrl(bc.radioStreamUrl):''}catch(e){}
   var stream=fromLink||saved||board||cfg.stream_url||'';
-  if(fromLink){try{var ls2=env.localStorage||(typeof localStorage!=='undefined'?localStorage:null);if(ls2)ls2.setItem(RADIO_LS_KEY,fromLink)}catch(e){}}
+  if(fromLink){try{var ls2=radioStore();if(ls2)ls2.setItem(RADIO_LS_KEY,fromLink)}catch(e){}}
   cfg.stream_url=stream;
   cfg.stream_source=fromLink?'link':saved?'saved':board?'board_config':(cfg.stream_url?'event_config':'');
   return cfg;

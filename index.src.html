@@ -11,6 +11,7 @@
 <meta name="format-detection" content="telephone=no">
 <title>Bingo</title>
 <style>/*CSS*/</style>
+<script>/*STORAGE*/</script>
 <script>
 /* Starting gun: decide before first paint whether this card must open hidden.
    Hidden when the link carries the gate hint (g=1) or the locally cached state for this
@@ -24,7 +25,7 @@
  var b=q.c.replace(/-/g,'+').replace(/_/g,'/');while(b.length%4)b+='=';
  var bin=atob(b),u=new Uint8Array(bin.length);for(i=0;i<bin.length;i++)u[i]=bin.charCodeAt(i);
  var o=JSON.parse(new TextDecoder().decode(u)),ev=o.e||'';
- var rd=function(key){try{var v=localStorage.getItem(key);return v?JSON.parse(v):null}catch(e){return null}};
+ var rd=function(key){try{var v=window.XLBStorage.local.getItem(key);return v?JSON.parse(v):null}catch(e){return null}};
  var m=rd('xlb:start:ev:'+ev+(test?':test':''))||rd('xlb:start:'+ev+'|'+o.id+(test?':test':''));
  var hide=m?(!!m.gated&&!m.started):(q.g==='1');
  if(hide)document.documentElement.classList.add('sg-wait');
@@ -96,8 +97,7 @@
    </div>
    <div class="panel">
     <h3>3. Make the Cards</h3>
-    <label for="gBase">Link address of this app (where it is hosted)</label><input id="gBase" type="url">
-    <div id="fileWarn" class="warn hidden">⚠️ You opened this app as a local file. Links made from a file only work on this device. Put index.html on a web host (GitHub Pages, Netlify, etc.) and paste that address above.</div>
+    <div id="fileWarn" class="warn hidden">⚠️ You opened this app as a local file. Links made from a file only work on this device. Open the app from a web host (GitHub Pages, Netlify, etc.) to make links you can share.</div>
     <div class="row" style="display:flex;gap:8px;flex-wrap:wrap;margin-top:12px"><button class="btn big" id="gGen" style="font-size:19px">🎁 Generate unique cards</button><button class="btn" id="gPreview">👀 Preview a card</button></div>
     <div id="gGenErr" class="warn hidden" role="alert"></div>
     <div class="row" style="margin-top:14px"><button class="btn" type="button" id="gWipeAll">🗑️ Clear all events from the leaderboard</button></div>
@@ -192,7 +192,7 @@
  var b=q.c.replace(/-/g,'+').replace(/_/g,'/');while(b.length%4)b+='=';
  var bin=atob(b),u=new Uint8Array(bin.length);for(n=0;n<bin.length;n++)u[n]=bin.charCodeAt(n);
  var o=JSON.parse(new TextDecoder().decode(u)),ev=o.e||'';
- var rd=function(key){try{var v=localStorage.getItem(key);return v?JSON.parse(v):null}catch(e){return null}};
+ var rd=function(key){try{var v=window.XLBStorage.local.getItem(key);return v?JSON.parse(v):null}catch(e){return null}};
  var m=rd('xlb:start:ev:'+ev+(test?':test':''))||rd('xlb:start:'+ev+'|'+o.id+(test?':test':''));
  var gated=m?!!m.gated:(q.g==='1');
  if(!gated)return;

@@ -617,6 +617,86 @@ body.boardpage{margin:0;min-height:100%;display:flex;flex-direction:column}
 /* Pause all decorative animations while the page is hidden */
 body.page-hidden,body.page-hidden *,body.page-hidden::before,body.page-hidden::after,body.page-hidden *::before,body.page-hidden *::after{animation-play-state:paused!important}
 </style>
+<script>/* Separate browser storage for each app directory on the shared origin. */
+(function(root){
+'use strict';
+var path=(root.location&&root.location.pathname)||'/';
+var dir=path.slice(0,path.lastIndexOf('/')+1)||'/';
+var prefix='xlb@'+dir+'::';
+var marker=prefix+'#migrated-v1';
+
+function owned(k){return k!=null&&((k.indexOf('xlb:')===0&&k!=='xlb:genPw')||k==='clbRadioStreamUrl')}
+function clean(k,v){
+ if(k!=='xlb:gen'||v==null)return v;
+ try{
+   var o=JSON.parse(v);
+   if(o&&typeof o==='object'&&!Array.isArray(o)&&Object.prototype.hasOwnProperty.call(o,'base')){
+     delete o.base;
+     return JSON.stringify(o);
+   }
+ }catch(e){}
+ return v;
+}
+function wrap(name){
+ var failed=[];
+ function raw(){return root[name==='local'?'localStorage':'sessionStorage']}
+ function pending(s){
+   var m=s.getItem(marker);
+   if(m&&m.charAt(0)==='['){try{return JSON.parse(m)}catch(e){}}
+   return failed.slice();
+ }
+ function migrate(){
+   var s=raw(),i,k,keys=[];
+   var existing=s.getItem(prefix+'xlb:gen');
+   if(existing!==null){
+     var cleaned=clean('xlb:gen',existing);
+     if(cleaned!==existing)try{s.setItem(prefix+'xlb:gen',cleaned)}catch(e){}
+   }
+   if(s.getItem(marker)!==null)return;
+   for(i=0;i<s.length;i++){k=s.key(i);if(owned(k))keys.push(k)}
+   for(i=0;i<keys.length;i++){
+     k=keys[i];
+     try{
+       if(s.getItem(prefix+k)===null){
+         var v=s.getItem(k);
+         if(v!==null)s.setItem(prefix+k,clean(k,v));
+       }
+     }catch(e){failed.push(k)}
+   }
+   try{s.setItem(marker,failed.length?JSON.stringify(failed):'1')}catch(e){}
+ }
+ function forget(s,k){
+   var f=pending(s),i=f.indexOf(k);
+   if(i<0)return;
+   f.splice(i,1);
+   s.setItem(marker,f.length?JSON.stringify(f):'1');
+   failed=f;
+ }
+ try{migrate()}catch(e){}
+ return {
+   getItem:function(k){
+     k=String(k);var s=raw(),v=s.getItem(prefix+k);
+     if(v===null&&owned(k)&&pending(s).indexOf(k)>=0){
+       v=clean(k,s.getItem(k));
+       if(v!==null)try{s.setItem(prefix+k,v);forget(s,k)}catch(e){}
+     }
+     return clean(k,v);
+   },
+   setItem:function(k,v){
+     k=String(k);var s=raw();
+     s.setItem(prefix+k,clean(k,String(v)));
+     try{forget(s,k)}catch(e){}
+   },
+   removeItem:function(k){
+     k=String(k);var s=raw();
+     forget(s,k);
+     s.removeItem(prefix+k);
+   }
+ };
+}
+root.XLBStorage={prefix:prefix,local:wrap('local'),session:wrap('session')};
+})(window);
+</script>
 </head>
 <body class="boardpage" data-theme="sweater" data-bingo="a">
 <div class="bgpat"></div><div class="snow"></div>
@@ -873,10 +953,16 @@ function resolveEventConfig(input,env){
   var sk=streamLinkKey(loc,false);if(sk)merged.stream_key=sk;
   var cfg=createEventConfig(merged);
   var fromLink=normalizeStreamUrl(q('stream'));
-  var saved='';try{var ls=env.localStorage||(typeof localStorage!=='undefined'?localStorage:null);saved=ls?normalizeStreamUrl(ls.getItem(RADIO_LS_KEY)||''):''}catch(e){}
+  function radioStore(){
+   var actual=typeof localStorage!=='undefined'?localStorage:null;
+   var chosen=env.localStorage||actual;
+   if(chosen&&(!env.localStorage||env.localStorage===actual)&&root.XLBStorage)return root.XLBStorage.local;
+   return chosen;
+  }
+  var saved='';try{var ls=radioStore();saved=ls?normalizeStreamUrl(ls.getItem(RADIO_LS_KEY)||''):''}catch(e){}
   var board='';try{var bc=env.boardConfig||(typeof BOARD_CONFIG!=='undefined'?BOARD_CONFIG:null);board=bc&&bc.radioStreamUrl?normalizeStreamUrl(bc.radioStreamUrl):''}catch(e){}
   var stream=fromLink||saved||board||cfg.stream_url||'';
-  if(fromLink){try{var ls2=env.localStorage||(typeof localStorage!=='undefined'?localStorage:null);if(ls2)ls2.setItem(RADIO_LS_KEY,fromLink)}catch(e){}}
+  if(fromLink){try{var ls2=radioStore();if(ls2)ls2.setItem(RADIO_LS_KEY,fromLink)}catch(e){}}
   cfg.stream_url=stream;
   cfg.stream_source=fromLink?'link':saved?'saved':board?'board_config':(cfg.stream_url?'event_config':'');
   return cfg;
@@ -1555,13 +1641,17 @@ var CARD_POLL_MS=10000;
 var DEVICE_ID_KEY='xlb:deviceId';
 var _memDeviceId=null;
 
+function boardStorage(){
+ if(typeof window!=='undefined'&&window.XLBStorage)return window.XLBStorage.local;
+ return localStorage;
+}
 function getDeviceId(){
   try{
     if(typeof localStorage!=='undefined'){
-      var existing=localStorage.getItem(DEVICE_ID_KEY);
+      var existing=boardStorage().getItem(DEVICE_ID_KEY);
       if(existing&&DEVICE_RE.test(existing))return existing;
       var created='dev_'+mintWriteToken().slice(0,16);
-      localStorage.setItem(DEVICE_ID_KEY,created);
+      boardStorage().setItem(DEVICE_ID_KEY,created);
       return created;
     }
   }catch(e){}
@@ -1572,8 +1662,8 @@ function setDeviceId(id){
   _memDeviceId=id||null;
   try{
     if(typeof localStorage!=='undefined'){
-      if(id)localStorage.setItem(DEVICE_ID_KEY,String(id));
-      else localStorage.removeItem(DEVICE_ID_KEY);
+      if(id)boardStorage().setItem(DEVICE_ID_KEY,String(id));
+      else boardStorage().removeItem(DEVICE_ID_KEY);
     }
   }catch(e){}
 }
@@ -1771,8 +1861,8 @@ function publicRow(row){
   };
 }
 
-function lsGet(k,d){try{if(typeof localStorage==='undefined')return d;var v=localStorage.getItem(k);return v?JSON.parse(v):d}catch(e){return d}}
-function lsSet(k,v){try{if(typeof localStorage==='undefined')return;localStorage.setItem(k,JSON.stringify(v))}catch(e){}}
+function lsGet(k,d){try{if(typeof localStorage==='undefined')return d;var v=boardStorage().getItem(k);return v?JSON.parse(v):d}catch(e){return d}}
+function lsSet(k,v){try{if(typeof localStorage==='undefined')return;boardStorage().setItem(k,JSON.stringify(v))}catch(e){}}
 
 /* ---- in-memory / demo store with the same write rules as board.sql ---- */
 function rowKey(eventKey,id,test){return String(eventKey)+'\0'+String(id)+'\0'+(test?'1':'0')}

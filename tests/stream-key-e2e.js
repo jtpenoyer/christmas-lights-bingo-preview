@@ -77,7 +77,7 @@ module.exports=async function streamKeyE2E({b,ok,BASE,createBoardMock}){
   await p.evaluate(()=>window.__bingo.generate());
 
   const readGen=()=>p.evaluate(()=>{
-    const g=JSON.parse(localStorage.getItem('xlb:gen')||'{}'),cards=g.cards||[];
+    const g=JSON.parse(window.XLBStorage.local.getItem('xlb:gen')||'{}'),cards=g.cards||[];
     return {cfg:window.__bingo.eventConfig(),cards,links:cards.map(c=>window.__bingo.linkFor(c)),
       tests:cards.map(c=>location.origin+'/index.html#'+window.__bingo.cardFrag(c,c.wtTest)+'&qtest=1'+(c.atTest?'&at='+c.atTest:'')+
        '&stream='+encodeURIComponent(g.stream)+(c.skTest?'&sk='+c.skTest:''))};
@@ -242,9 +242,9 @@ module.exports=async function streamKeyE2E({b,ok,BASE,createBoardMock}){
    await p.waitForSelector('#gen.on');
    await p.waitForSelector('#gStreamKey',{state:'visible'});
   };
-  const savedGenerator=JSON.stringify(await p.evaluate(()=>JSON.parse(localStorage.getItem('xlb:gen'))));
+  const savedGenerator=JSON.stringify(await p.evaluate(()=>JSON.parse(window.XLBStorage.local.getItem('xlb:gen'))));
   const setSaved=async value=>{
-   await p.evaluate(v=>{localStorage.setItem('xlb:gen',v)},value);
+   await p.evaluate(v=>{window.XLBStorage.local.setItem('xlb:gen',v)},value);
    await openGenerator();await unlock();
   };
   const B=require('../board.js');
@@ -294,7 +294,7 @@ module.exports=async function streamKeyE2E({b,ok,BASE,createBoardMock}){
 
   await check('generator reports a missing local key instead of guessing',async()=>{
    const before=regs().length;
-   await p.evaluate(()=>{const g=JSON.parse(localStorage.getItem('xlb:gen'));g.cards.forEach(c=>{delete c.sk});localStorage.setItem('xlb:gen',JSON.stringify(g))});
+   await p.evaluate(()=>{const g=JSON.parse(window.XLBStorage.local.getItem('xlb:gen'));g.cards.forEach(c=>{delete c.sk});window.XLBStorage.local.setItem('xlb:gen',JSON.stringify(g))});
    await openGenerator();await unlock();
    assert((await p.locator('#gStreamKeyMsg').textContent()).includes('current radio listening key is not available'));
    assert.equal(await p.locator('#gStreamKeyValue').textContent(),'');
@@ -314,7 +314,7 @@ module.exports=async function streamKeyE2E({b,ok,BASE,createBoardMock}){
     await p.locator('#gStreamRotate').evaluate(e=>e.click());
     assert.equal(await p.locator('#gStreamRotateConfirm').count(),0);
     assert.equal(rpc.slice(before).filter(r=>['register_stream_key','register_cards','rotate_stream_key'].includes(r.name)).length,0);
-    assert.deepEqual(await p.evaluate(()=>JSON.parse(localStorage.getItem('xlb:gen')).cards),g.cards);
+    assert.deepEqual(await p.evaluate(()=>JSON.parse(window.XLBStorage.local.getItem('xlb:gen')).cards),g.cards);
    });
   }
 
